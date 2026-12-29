@@ -71,7 +71,7 @@ Detailed classes and seams: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 📄 **[LangChain Chunking Strategies — A Practical Guide (PDF, 18 pages, edition 2026-12-29)](LangChain-Chunking-Strategies-A-Practical-Guide.pdf)** —
 the source guide this repository implements. The PDF is a Gamma-generated companion and
 is **not** the source of truth for current numbers or code; cross-check it against this
-README and `docs/` (especially `docs/RESULTS.md`). See [`docs/PDF_GUIDE.md`](docs/PDF_GUIDE.md).
+README and `docs/` (especially `docs/RESULTS.md`).
 
 Every chunking strategy from *LangChain Chunking Strategies: A Practical Guide*, as a
 separate package in a [uv](https://docs.astral.sh/uv/) workspace, plus an end-to-end
