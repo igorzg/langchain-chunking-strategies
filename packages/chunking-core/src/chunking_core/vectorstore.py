@@ -162,3 +162,22 @@ class QdrantStore(VectorStore):
     def drop(self) -> None:
         """Delete the collection."""
         self._client.delete_collection(self.collection)
+
+    def stats(self) -> dict[str, int]:
+        """Return storage statistics for the collection.
+
+        Returns:
+            ``points`` (stored points) and ``vector_bytes`` — an estimate of
+            vector storage, ``points * dimension * 4``. The byte figure is an
+            estimate, not a disk measurement.
+        """
+        info = self._client.get_collection(self.collection)
+        points = int(info.points_count or 0)
+
+        vectors = info.config.params.vectors
+        size = getattr(vectors, "size", None)
+        if size is None and isinstance(vectors, dict):
+            first = next(iter(vectors.values()), None)
+            size = getattr(first, "size", None)
+
+        return {"points": points, "vector_bytes": points * int(size or 0) * 4}

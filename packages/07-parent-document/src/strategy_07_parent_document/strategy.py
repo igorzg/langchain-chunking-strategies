@@ -98,18 +98,55 @@ class ParentDocumentStrategy(ChunkingStrategy):
         documents = self.corpus.load(kinds=self.settings.kinds)
         pipeline = self.build_pipeline()
         parent_size = self.settings.extras.get("parent_chunk_size", 2000)
+        retriever, docstore = self._build_retriever(documents, pipeline, parent_size)
+        self._benchmark_store = pipeline.store
+        self._benchmark_chunks = self._docstore_documents(docstore)
+        return retriever, "returns parent chunks (children deduplicated)"
+
+    def _build_retriever(self, documents, pipeline, parent_size: int):
+        """Build the retriever with parent ids linked to child chunks.
+
+        Parents are split and enriched first so each has a stable
+        ``chunk_id``; those ids become the docstore keys and, through
+        ``id_key="parent_id"``, the ``parent_id`` metadata on every child
+        chunk stored in the vector store. ``child_metadata_fields`` keeps the
+        child payload to source/kind, so a child does not inherit the parent's
+        chunk id.
+        """
+        import time
+
+        started = time.perf_counter()
+        parents = Splitter(chunk_size=parent_size, chunk_overlap=0).split_documents(documents)
+        parents = self._enrich(parents, documents)
+        self._benchmark_chunk_seconds = time.perf_counter() - started
+        ids = [parent.metadata["chunk_id"] for parent in parents]
+
+        docstore = InMemoryStore()
         retriever = ParentDocumentRetriever(
             vectorstore=pipeline.store.vector_store,
-            docstore=InMemoryStore(),
+            docstore=docstore,
+            id_key="parent_id",
+            child_metadata_fields=["source", "kind"],
             child_splitter=Splitter(
                 chunk_size=self.settings.chunk_size,
                 chunk_overlap=self.settings.overlap,
             ),
-            parent_splitter=Splitter(chunk_size=parent_size, chunk_overlap=0),
+            parent_splitter=None,
         )
-        retriever.add_documents(documents)
-        self._benchmark_store = pipeline.store
-        return retriever, "returns parent chunks (children deduplicated)"
+        retriever.add_documents(parents, ids=ids)
+        return retriever, docstore
+
+    @staticmethod
+    def _docstore_documents(docstore: InMemoryStore) -> list[Document]:
+        """Return the parent documents stored in the docstore.
+
+        Used by the operational profiler for chunk token statistics: the
+        returned units are the stored parents, not the embedded children.
+        """
+        keys = list(docstore.yield_keys())
+        if not keys:
+            return []
+        return [doc for doc in docstore.mget(keys) if doc is not None]
 
     def run(self) -> None:
         """Run the parent-document flow.
@@ -140,19 +177,8 @@ class ParentDocumentStrategy(ChunkingStrategy):
             return
 
         pipeline = self.build_pipeline()
-        retriever = ParentDocumentRetriever(
-            vectorstore=pipeline.store.vector_store,
-            docstore=InMemoryStore(),
-            child_splitter=Splitter(
-                chunk_size=self.settings.chunk_size,
-                chunk_overlap=self.settings.overlap,
-            ),
-            parent_splitter=Splitter(
-                chunk_size=self.settings.extras["parent_chunk_size"],
-                chunk_overlap=0,
-            ),
-        )
-        retriever.add_documents(documents)
+        parent_size = self.settings.extras.get("parent_chunk_size", 2000)
+        retriever, _docstore = self._build_retriever(documents, pipeline, parent_size)
         print(f"indexed {len(documents)} documents: children embedded, parents stored")
 
         cases = self.evaluator.load(kinds=self.settings.kinds, split=self.settings.split)

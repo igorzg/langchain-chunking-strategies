@@ -18,6 +18,10 @@ dependencies = [
 
 [project.scripts]
 chunking-benchmark = "benchmark.main:BenchmarkCli.main"
+chunking-compare = "benchmark.compare:CompareCli.main"
+chunking-rag-eval = "benchmark.rag:RagBenchmarkCli.main"
+chunking-report = "benchmark.report:ReportCli.main"
+chunking-ablation = "benchmark.ablation:AblationCli.main"
 
 [tool.uv.sources]
 chunking-core = { workspace = true }

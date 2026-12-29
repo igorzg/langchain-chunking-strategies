@@ -28,7 +28,7 @@ from typing import ClassVar
 
 import numpy as np
 import torch
-from chunking_core import ChunkingStrategy
+from chunking_core import ChunkingStrategy, SettingsParser
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from transformers import AutoModel, AutoTokenizer
@@ -68,6 +68,19 @@ class LateChunkingStrategy(ChunkingStrategy):
     default_overlap: ClassVar[int] = 80
     default_kinds: ClassVar[tuple[str, ...]] = ("prose", "longform")
 
+    def configure(self, parser: SettingsParser) -> None:
+        """Add the separator override option.
+
+        Args:
+            parser: Parser to add ``--separators`` to.
+        """
+        parser.add_argument(
+            "--separators",
+            nargs="*",
+            default=None,
+            help="separator priority for recursive splitting (overrides the class default)",
+        )
+
     def split(self, documents: list[Document]) -> list[Document]:
         """Split into chunks whose spans are later pooled.
 
@@ -83,7 +96,7 @@ class LateChunkingStrategy(ChunkingStrategy):
         splitter = RecursiveCharacterTextSplitter(
             chunk_size=self.settings.chunk_size,
             chunk_overlap=self.settings.overlap,
-            separators=self.SEPARATORS,
+            separators=self.separators,
             keep_separator="end",
         )
         return splitter.split_documents(documents)
@@ -187,7 +200,7 @@ class LateChunkingStrategy(ChunkingStrategy):
         splitter = RecursiveCharacterTextSplitter(
             chunk_size=self.settings.chunk_size,
             chunk_overlap=self.settings.overlap,
-            separators=self.SEPARATORS,
+            separators=self.separators,
             keep_separator="end",
         )
         chunks: list[Document] = []
@@ -211,6 +224,8 @@ class LateChunkingStrategy(ChunkingStrategy):
             norms = np.linalg.norm(matrix, axis=1, keepdims=True)
             norms[norms == 0] = 1.0
             matrix = matrix / norms
+
+        chunks = self._enrich(chunks, documents)
         return chunks, matrix
 
     def _encode_query(self, model, tokenizer, query: str) -> np.ndarray:
@@ -222,17 +237,20 @@ class LateChunkingStrategy(ChunkingStrategy):
         norm = np.linalg.norm(vector)
         return vector / norm if norm else vector
 
-    def benchmark_retriever(self, k: int):
-        """Build an in-memory late-chunking retriever for the common benchmark.
+    def benchmark_retriever(self, k: int, mode: str = "late"):
+        """Build an in-memory retriever for the common benchmark.
 
         Late chunking cannot go through Qdrant's embedding interface because
         the vectors are precomputed from a whole-document pass rather than from
-        a ``embed_documents`` call, so retrieval is an in-memory cosine search
-        over the late vectors. Queries are embedded normally; chunks are scored
-        against their contextualised vectors.
+        a ``embed_documents`` call, so retrieval is an in-memory cosine search.
+        Queries are embedded normally; chunks are scored against their vectors.
 
         Args:
             k: How many chunks to return per query.
+            mode: ``"late"`` (default) scores chunks by their late, document-
+                contextualised vectors; ``"standard"`` scores each chunk by a
+                vector pooled from encoding the chunk on its own. The standard
+                mode is the conventional-embedding baseline for the ablation.
 
         Returns:
             A ``(retriever, note)`` tuple flagging the in-memory index and the
@@ -245,13 +263,34 @@ class LateChunkingStrategy(ChunkingStrategy):
         tokenizer = AutoTokenizer.from_pretrained(MODEL)
         model = AutoModel.from_pretrained(MODEL)
         model.eval()
-        chunks, matrix = self._late_vectors(model, tokenizer, documents)
+        chunks, late_matrix = self._late_vectors(model, tokenizer, documents)
         if not chunks:
             return _EmptyRetriever(), "no chunks produced"
 
-        return _LateRetriever(chunks, matrix, model, tokenizer, k), (
+        self._benchmark_chunks = chunks
+        if mode == "standard":
+            matrix = self._standard_vectors(model, tokenizer, chunks)
+            return _LateRetriever(chunks, matrix, model, tokenizer, k), (
+                "in-memory standard chunk vectors (all-MiniLM-L6-v2, not nomic)"
+            )
+        return _LateRetriever(chunks, late_matrix, model, tokenizer, k), (
             "in-memory late vectors (all-MiniLM-L6-v2, not nomic)"
         )
+
+    def _standard_vectors(self, model, tokenizer, chunks: list[Document]) -> np.ndarray:
+        """Mean-pool each chunk from encoding it alone, unit-normalised.
+
+        The conventional-embedding baseline for the late-vs-standard ablation.
+        """
+        rows = []
+        for chunk in chunks:
+            encoded = tokenizer(chunk.page_content, return_tensors="pt", truncation=True)
+            with torch.no_grad():
+                outputs = model(**encoded)
+            vector = outputs.last_hidden_state[0].numpy().mean(axis=0)
+            norm = np.linalg.norm(vector)
+            rows.append(vector / norm if norm else vector)
+        return np.array(rows) if rows else np.empty((0, 0))
 
     def run(self) -> None:
         """Compare late and standard chunk vectors for every document.
@@ -274,7 +313,7 @@ class LateChunkingStrategy(ChunkingStrategy):
         splitter = RecursiveCharacterTextSplitter(
             chunk_size=self.settings.chunk_size,
             chunk_overlap=self.settings.overlap,
-            separators=self.SEPARATORS,
+            separators=self.separators,
             keep_separator="end",
         )
 

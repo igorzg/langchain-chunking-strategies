@@ -13,12 +13,26 @@ def test_per_query_metric_keys_are_the_evaluator_keys():
     keys = {key for key, _, _ in PER_QUERY_METRICS}
     assert keys == {
         "hit",
+        "recall",
+        "precision",
         "rr",
         "ndcg",
-        "context_precision",
-        "passage_recall",
+        "ap",
+        "rank",
         "retrieved_tokens",
+        "context_relevance",
+        "context_redundancy",
+        "context_diversity",
+        "token_efficiency",
+        "duplicate_context_ratio",
     }
+
+
+def test_relevant_passage_and_metrics_are_exported():
+    from chunking_core import RelevantPassage, RetrievalMetrics
+
+    assert chunking_core.RelevantPassage is RelevantPassage
+    assert chunking_core.RetrievalMetrics is RetrievalMetrics
 
 
 def test_chunking_strategy_is_exported():

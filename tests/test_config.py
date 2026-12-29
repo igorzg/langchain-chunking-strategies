@@ -97,3 +97,26 @@ def test_invalid_split_is_rejected():
     parser = make_parser()
     with pytest.raises(SystemExit):
         parser.parse(["--split", "validation"])
+
+
+def test_validate_rejects_bad_values():
+    from chunking_core import Settings
+
+    for bad in (
+        Settings(mode="bogus"),
+        Settings(k=0),
+        Settings(show=-1),
+        Settings(chunk_size=0),
+        Settings(overlap=-1),
+        Settings(chunk_size=100, overlap=100),
+        Settings(split="validation"),
+    ):
+        with pytest.raises(ValueError):
+            bad.validate()
+
+
+def test_validate_accepts_valid_settings():
+    from chunking_core import Settings
+
+    Settings(chunk_size=800, overlap=120, k=5, split="test").validate()
+    Settings().validate()

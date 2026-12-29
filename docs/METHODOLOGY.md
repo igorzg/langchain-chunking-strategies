@@ -1,0 +1,81 @@
+# Benchmark methodology
+
+## Dataset
+
+`data/eval/queries.json` (schema `chunking-eval`, version `2.2.0`) holds 84
+queries over the six-file corpus. Each query carries:
+
+- `query_id`, `question`, `kind` (corpus document type), `document_type`
+- `difficulty` (easy/medium/hard), `category` (factual, multi-hop, tabular,
+  negation, coreference, distributed, ambiguous, code, long-document,
+  hierarchical, across-documents)
+- `split` — `train` (14), `dev` (34), `test` (36)
+- `relevant_passages` — each with `id`, `text`, `grade`; a query has one or
+  more passages (multi-passage questions describe answers spread over chunks)
+- `relevant_passage_ids`, `source_document_ids`, `expected_answer`,
+  `answer_sources`
+
+Splits: tune on `dev`, report on `test` (never use `test` to choose
+parameters). `train` is reserved for few-shot exemplars. The sweep only reads
+`dev` by default; the benchmark reads `test` by default.
+
+**Relevance is span-based**: a retrieved chunk is relevant to a passage when it
+contains the passage text verbatim (whitespace-normalised). Grades are seeded
+(primary 3, supporting 2), not human annotations — graded NDCG is therefore
+indicative.
+
+## Metrics
+
+Retrieval (per query, at `k`):
+
+| Metric | Definition |
+|---|---|
+| hit_rate | 1 when any relevant chunk is in the top k |
+| recall | share of the query's passages found in the top k |
+| precision | share of the k chunks that are relevant (chunk-level) |
+| mrr | 1 / rank of the first relevant chunk |
+| ndcg | graded, passages in sequential discovery order, idealised by grade |
+| map | binary chunk-level average precision |
+| mean_rank | average first relevant rank (miss = k+1) |
+| retrieved_tokens | tokens returned for the query |
+
+Context quality (lexical, deterministic): `context_relevance`,
+`context_redundancy` (mean pairwise Jaccard), `context_diversity`,
+`token_efficiency`, `duplicate_context_ratio`.
+
+End-to-end answer metrics (lexical judge): `answer_correctness` (token F1),
+`answer_completeness`, `answer_relevance`, `faithfulness`, `groundedness`,
+`hallucination_rate` (1 − faithfulness), `citation_accuracy`,
+`retrieval_to_answer_consistency`.
+
+LLM-as-judge: 0–5 faithfulness / completeness / relevance (prompt-sensitive,
+self-reported, not ground truth; validated only against lexical metrics,
+Pearson 0.56 on the reported run).
+
+## Statistics
+
+Bootstrap 95% confidence intervals over the per-query values (default 2000
+resamples, seed 42). Pairwise comparisons are paired by question and reported
+with a CI of the mean difference; a difference is marked when the CI excludes
+zero. With 11–20 questions the intervals are wide by design: treat a
+non-significant difference as "cannot tell", not "equal".
+
+## Comparability
+
+- `chunking-benchmark` runs all eight strategies on identical documents,
+  questions, depth and embedding model — the apples-to-apples comparison.
+- Format-specific strategies are comparable only on the common corpus
+  (markdown+html).
+- Parent-document returns parent chunks (matched children deduplicate) and
+  late chunking uses an in-memory index with a different embedding model; both
+  are noted next to their rows and in the operational table.
+- `chunking-compare` refuses to diff runs with a different dataset checksum,
+  kinds or split.
+
+## Reproducibility
+
+Every run records dataset version+sha256, environment (Python, platform,
+package versions), config (kinds, split, ks, seed, resamples, embedding model,
+endpoints) and raw per-query details. `run_id` = UTC timestamp + hash of
+dataset sha and config. Timing-based metrics are wall-clock and vary; LLM
+generation at temperature 0 is not bit-reproducible on long prompts.

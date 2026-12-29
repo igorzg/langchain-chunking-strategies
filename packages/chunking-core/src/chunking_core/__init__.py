@@ -7,34 +7,113 @@ subclass, the seams it is built from, and the objects a run produces.
 """
 
 from .bootstrap import Bootstrap, Interval
+from .chat import ChatModel, OllamaChat, ollama_model_digest
+from .checkpoint import RunCheckpoint
 from .config import Settings, SettingsParser
+from .context_quality import ContextQuality, ContextQualityScorer
 from .corpus import Corpus
 from .embeddings import EmbeddingProvider, OllamaEmbeddingProvider
-from .evaluate import EvaluationCase, Evaluator, RetrievalMetrics
+from .evaluate import EvaluationCase, Evaluator, RelevantPassage, RetrievalMetrics
+from .logging import StructuredLogger, get_logger
+from .metadata import MetadataEnricher
+from .operational import (
+    OperationalMetrics,
+    OperationalProfiler,
+    Stopwatch,
+    TimedRetriever,
+)
 from .pipeline import RetrievalPipeline
+from .provenance import (
+    CompatibilityGuard,
+    DatasetInfo,
+    EnvironmentInfo,
+    ExperimentConfig,
+    ExperimentRun,
+    RunRecorder,
+    RunStore,
+    StrategyResult,
+)
+from .rag_eval import (
+    AnswerGenerator,
+    AnswerJudge,
+    AnswerMetrics,
+    ContextChunk,
+    DeterministicAnswerGenerator,
+    DeterministicAnswerJudge,
+    GeneratedAnswer,
+    LLMAnswerJudge,
+    LLMJudgeEvaluator,
+    LLMJudgePrompt,
+    LLMJudgeReport,
+    LLMVerdict,
+    OllamaAnswerGenerator,
+    RagEvaluator,
+    RagReport,
+)
 from .report import ChunkReporter, ChunkStats
+from .rerank import LexicalReranker, Reranker, RerankingRetriever
 from .strategy import ChunkingStrategy
 from .sweep import SweepResult, TuningSweep
 from .tokenize import TokenCounter
 from .vectorstore import QdrantStore, VectorStore
 
 __all__ = [
+    "AnswerGenerator",
+    "AnswerJudge",
+    "AnswerMetrics",
     "Bootstrap",
+    "ChatModel",
     "ChunkingStrategy",
     "ChunkReporter",
     "ChunkStats",
+    "CompatibilityGuard",
+    "ContextQuality",
+    "ContextQualityScorer",
+    "ContextChunk",
     "Corpus",
+    "DatasetInfo",
+    "DeterministicAnswerGenerator",
+    "DeterministicAnswerJudge",
     "EmbeddingProvider",
+    "EnvironmentInfo",
     "EvaluationCase",
     "Evaluator",
+    "ExperimentConfig",
+    "ExperimentRun",
+    "GeneratedAnswer",
     "Interval",
+    "LLMAnswerJudge",
+    "LLMJudgeEvaluator",
+    "LLMJudgePrompt",
+    "LLMJudgeReport",
+    "LLMVerdict",
+    "MetadataEnricher",
+    "OllamaAnswerGenerator",
+    "OllamaChat",
+    "ollama_model_digest",
     "OllamaEmbeddingProvider",
+    "OperationalMetrics",
+    "OperationalProfiler",
     "QdrantStore",
+    "RagEvaluator",
+    "RagReport",
+    "RelevantPassage",
     "RetrievalMetrics",
     "RetrievalPipeline",
+    "LexicalReranker",
+    "Reranker",
+    "RerankingRetriever",
+    "RunRecorder",
+    "RunCheckpoint",
+    "StructuredLogger",
+    "get_logger",
+    "RunStore",
     "Settings",
     "SettingsParser",
+    "Stopwatch",
+    "StrategyResult",
     "SweepResult",
+    "TimedRetriever",
     "TokenCounter",
     "TuningSweep",
     "VectorStore",

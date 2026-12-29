@@ -67,6 +67,33 @@ class Settings:
     reset: bool = True
     extras: dict[str, Any] = field(default_factory=dict)
 
+    def validate(self) -> None:
+        """Check the option values are consistent.
+
+        Raises:
+            ValueError: If a value is out of range or a combination is invalid.
+        """
+        if self.mode not in MODES:
+            raise ValueError(f"invalid mode: {self.mode!r}")
+        if self.k < 1:
+            raise ValueError(f"k must be >= 1, got {self.k}")
+        if self.show < 0:
+            raise ValueError(f"show must be >= 0, got {self.show}")
+        if self.split not in (None, "train", "dev", "test"):
+            raise ValueError(f"invalid split: {self.split!r}")
+        if self.chunk_size is not None and self.chunk_size <= 0:
+            raise ValueError(f"chunk_size must be > 0, got {self.chunk_size}")
+        if self.overlap is not None and self.overlap < 0:
+            raise ValueError(f"overlap must be >= 0, got {self.overlap}")
+        if (
+            self.chunk_size is not None
+            and self.overlap is not None
+            and self.overlap >= self.chunk_size
+        ):
+            raise ValueError(
+                f"overlap ({self.overlap}) must be smaller than chunk_size ({self.chunk_size})"
+            )
+
 
 class SettingsParser:
     """Builds the shared command line surface and parses it into Settings.
@@ -122,7 +149,7 @@ class SettingsParser:
         self._parser.add_argument("--collection", default=None, help="Qdrant collection name")
         self._parser.add_argument("--k", type=int, default=5, help="chunks retrieved per query")
         self._parser.add_argument(
-            "--split", choices=["dev", "test"], default=None, help="evaluation split (default: both)"
+            "--split", choices=["train", "dev", "test"], default=None, help="evaluation split (default: both)"
         )
         self._parser.add_argument("--show", type=int, default=3, help="how many chunks to print")
         self._parser.add_argument(
@@ -155,7 +182,7 @@ class SettingsParser:
         """
         namespace = vars(self._parser.parse_args(argv))
         extras = {key: value for key, value in namespace.items() if key not in _SHARED_KEYS}
-        return Settings(
+        settings = Settings(
             mode=namespace["mode"],
             chunk_size=namespace.get("chunk_size"),
             overlap=namespace.get("overlap"),
@@ -168,3 +195,5 @@ class SettingsParser:
             reset=not namespace["no_reset"],
             extras=extras,
         )
+        settings.validate()
+        return settings

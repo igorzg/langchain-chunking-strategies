@@ -81,6 +81,16 @@ class ChunkingStrategy(ABC):
     #: separator priority for recursive splitting: paragraph, line, sentence, word, character
     SEPARATORS: ClassVar[list[str]] = ["\n\n", "\n", ". ", " ", ""]
 
+    @property
+    def separators(self) -> list[str]:
+        """Separator priority for recursive splitting.
+
+        Uses the ``--separators`` option (stored in ``settings.extras``) when
+        given, otherwise the class-level :data:`SEPARATORS` default.
+        """
+        override = self.settings.extras.get("separators")
+        return list(override) if override else list(self.SEPARATORS)
+
     def __init__(self, settings: Settings | None = None) -> None:
         """Initialise the collaborators a run needs.
 
@@ -164,12 +174,43 @@ class ChunkingStrategy(ABC):
         """
 
     def chunk(self) -> list[Document]:
-        """Load the corpus and split it.
+        """Load the corpus, split it, and attach integrity metadata.
 
         Returns:
-            Chunks produced by ``split`` from the selected documents.
+            Chunks produced by :meth:`split` and enriched by :meth:`_enrich`
+            (stable IDs, offsets, content hash, strategy and configuration).
         """
-        return self.split(self.corpus.load(kinds=self.settings.kinds))
+        documents = self.corpus.load(kinds=self.settings.kinds)
+        return self._enrich(self.split(documents), documents)
+
+    def chunking_config(self) -> dict:
+        """Return the strategy's serialisable configuration.
+
+        Includes the resolved chunk size and overlap plus any strategy-specific
+        options from ``settings.extras``. Used to stamp provenance onto chunks.
+        """
+        config: dict = {
+            "chunk_size": self.settings.chunk_size,
+            "overlap": self.settings.overlap,
+        }
+        config.update(self.settings.extras)
+        return config
+
+    def _enrich(self, chunks: list[Document], documents: list[Document]) -> list[Document]:
+        """Attach stable identifiers and provenance to freshly split chunks.
+
+        Args:
+            chunks: Raw output of :meth:`split`.
+            documents: The source documents those chunks came from.
+
+        Returns:
+            The enriched chunks (mutated in place and returned).
+        """
+        from .metadata import MetadataEnricher
+
+        return MetadataEnricher(strategy=self.name, config=self.chunking_config()).enrich(
+            chunks, documents
+        )
 
     def describe(self, chunks: list[Document]) -> None:
         """Print strategy-specific detail after the chunk report.
@@ -238,11 +279,30 @@ class ChunkingStrategy(ABC):
             A ``(retriever, note)`` tuple. ``note`` is an empty string for the
             default path, or a short caveat the benchmark table prints.
         """
+        import time
+
+        started = time.perf_counter()
         chunks = self.chunk()
+        self._benchmark_chunk_seconds = time.perf_counter() - started
+
         pipeline = self.build_pipeline()
         pipeline.index(chunks)
         self._benchmark_store = pipeline.store
+        self._benchmark_chunks = chunks
         return pipeline.store.retriever(k), ""
+
+    def benchmark_store_stats(self) -> dict[str, int]:
+        """Return storage statistics for the benchmark store, when there is one.
+
+        Returns:
+            ``points`` and ``vector_bytes``; zeroes for in-memory strategies
+            such as late chunking that do not use a vector store.
+        """
+        store = getattr(self, "_benchmark_store", None)
+        stats = getattr(store, "stats", None)
+        if stats is None:
+            return {"points": 0, "vector_bytes": 0}
+        return stats()
 
     def cleanup_benchmark(self) -> None:
         """Release the store created by :meth:`benchmark_retriever`."""
@@ -250,6 +310,7 @@ class ChunkingStrategy(ABC):
         if store is not None:
             store.drop()
             self._benchmark_store = None
+        self._benchmark_chunks = []
 
     def run(self) -> None:
         """Run the full flow: chunk, report, then index and score if asked.

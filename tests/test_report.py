@@ -91,24 +91,28 @@ def test_print_metrics_formats_each_metric(capsys):
     reporter = make_reporter()
     metrics = RetrievalMetrics(
         hit_rate=0.5,
+        recall=0.6,
+        precision=0.2,
         mrr=0.75,
         ndcg=0.8,
-        context_precision=0.2,
-        passage_recall=0.6,
+        map=0.7,
+        mean_rank=2.0,
         retrieved_tokens=100.0,
         queries=2,
     )
     reporter.print_metrics("demo-strategy", indexed=7, metrics=metrics, k=3)
     out = capsys.readouterr().out
     assert "retrieval scores: demo-strategy" in out
-    assert "indexed            : 7" in out
-    assert "queries scored     : 2" in out
-    assert "evidence hit rate  : 50.0%" in out
+    assert "indexed           : 7" in out
+    assert "queries scored    : 2" in out
+    assert "hit rate @ 3" in out and "50.0%" in out
+    assert "recall @ 3" in out and "60.0%" in out
+    assert "precision @ 3" in out and "20.0%" in out
     assert "MRR @ 3" in out and "0.750" in out
     assert "NDCG @ 3" in out and "0.800" in out
-    assert "context precision  : 20.0%" in out
-    assert "passage recall     : 60.0%" in out
-    assert "retrieved tokens   : 100 avg / query" in out
+    assert "MAP @ 3" in out and "0.700" in out
+    assert "mean rank @ 3" in out and "2.00" in out
+    assert "retrieved tokens  : 100 avg / query" in out
 
 
 def test_chunk_stats_is_frozen():

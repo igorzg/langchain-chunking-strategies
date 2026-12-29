@@ -2,7 +2,7 @@
 
 from langchain_core.documents import Document
 
-from chunking_core import Evaluator, EvaluationCase, RetrievalPipeline
+from chunking_core import Evaluator, EvaluationCase, RelevantPassage, RetrievalPipeline
 
 
 class FakeEmbeddingsProvider:
@@ -53,6 +53,12 @@ def make_pipeline(cases):
     return pipeline, store, evaluator
 
 
+def make_case(question="q", passage="p", kind="markdown"):
+    return EvaluationCase(
+        query_id=question, question=question, passages=(RelevantPassage(passage),), kind=kind
+    )
+
+
 def test_index_passes_chunks_to_store():
     pipeline, store, _ = make_pipeline([])
     chunks = [Document(page_content="a"), Document(page_content="b")]
@@ -67,7 +73,7 @@ def test_score_returns_none_when_no_cases_match():
 
 
 def test_score_forwards_kinds_split_and_k():
-    cases = [EvaluationCase(question="q", passages=("p",), kind="markdown")]
+    cases = [make_case()]
     pipeline, store, evaluator = make_pipeline(cases)
 
     result = pipeline.score(kinds=["markdown"], split="test", k=7)
@@ -82,7 +88,7 @@ def test_score_forwards_kinds_split_and_k():
 
 
 def test_score_default_arguments():
-    cases = [EvaluationCase(question="q", passages=("p",))]
+    cases = [make_case()]
     pipeline, store, evaluator = make_pipeline(cases)
 
     pipeline.score()

@@ -27,7 +27,7 @@ LATE := strategy-08-late-chunking
 
 ALL := $(STRATEGIES) $(LATE)
 
-.PHONY: help deps up test chunk sweep late down clean
+.PHONY: help deps up test chunk sweep late down clean compare report ablation coverage
 
 help:
 	@echo "LangChain chunking strategies"
@@ -37,6 +37,12 @@ help:
 	@echo "  make chunk     run every strategy in chunk-only mode (no services needed)"
 	@echo "  make sweep     run the chunk-size / overlap tuning sweep (dev split)"
 	@echo "  make benchmark compare strategies on identical questions (test split)"
+	@echo "  make compare   diff the two most recent saved benchmark runs"
+	@echo "  make rag-eval  end-to-end RAG evaluation (extractive answers, lexical judge)"
+	@echo "  make rag-eval-llm  end-to-end RAG eval with a real chat model as generator and judge"
+	@echo "  make report    robustness breakdown + overall comparison of the latest run"
+	@echo "  make ablation  controlled ablation studies (size, overlap, rerank, parent, late)"
+	@echo "  make coverage  unit tests with a coverage report (fails under 80%)"
 	@echo "  make test-unit run the offline unit tests"
 	@echo "  make late      run the late-chunking example only"
 	@echo "  make down      stop the services, keep their data"
@@ -96,12 +102,39 @@ sweep: up
 	@$(UV) run chunking-sweep
 
 # Compare strategies on identical questions (held-out test split by default).
+# Each run is saved under data/runs/<run_id>.json + .csv with full provenance.
 benchmark: up
 	@$(UV) run chunking-benchmark
+
+# Diff the two most recent saved benchmark runs (refuses incompatible ones).
+compare:
+	@$(UV) run chunking-compare
+
+# End-to-end RAG evaluation: retrieval -> extractive answer -> lexical answer metrics.
+rag-eval: up
+	@$(UV) run chunking-rag-eval
+
+# End-to-end RAG evaluation with a real chat model as generator and LLM-as-judge.
+# Needs a chat model pulled into Ollama, e.g.:
+#   docker exec chunking-ollama ollama pull qwen2.5:3b
+rag-eval-llm: up
+	@$(UV) run chunking-rag-eval --generator ollama --judge llm --chat-model qwen2.5:3b --json data/runs/rag-llm.json
 
 # Offline unit tests: metric math and bootstrap intervals, no services needed.
 test-unit:
 	@$(UV) run pytest -q
+
+# Unit tests with a coverage report; fails under 80%.
+coverage:
+	@$(UV) run pytest -q --cov=chunking_core --cov=benchmark --cov-fail-under=80
+
+# Reports D (robustness) and E (overall comparison) from the latest saved run.
+report:
+	@$(UV) run chunking-report
+
+# Controlled ablation studies (live services required).
+ablation: up
+	@$(UV) run chunking-ablation
 
 late:
 	@$(UV) run $(LATE)

@@ -12,7 +12,28 @@ Each example has two modes:
 - **`--mode chunk`** (default) — split the corpus and report chunk statistics. Needs
   nothing running.
 - **`--mode index` / `retrieve` / `all`** — additionally embed, index into Qdrant, run
-  the evaluation queries and report six retrieval metrics. Needs the compose services.
+  the evaluation queries and report retrieval and context-quality metrics. Needs the
+  compose services.
+
+## Contents
+
+- [Layout](#layout)
+- [Architecture](#architecture)
+- [Documentation](#documentation)
+- [Setup](#setup)
+- [Running an example](#running-an-example)
+- [Scoring](#scoring)
+- [Common benchmark](#common-benchmark)
+- [Run provenance and comparing runs](#run-provenance-and-comparing-runs)
+- [Operational metrics](#operational-metrics)
+- [End-to-end RAG evaluation](#end-to-end-rag-evaluation)
+  - [LLM-as-judge with a real model](#llm-as-judge-with-a-real-model)
+- [Reports D and E](#reports-d-and-e)
+- [Ablations](#ablations)
+- [Unit tests](#unit-tests)
+- [Measured on this corpus](#measured-on-this-corpus)
+- [Tuning by measuring](#tuning-by-measuring)
+- [Notes and constraints](#notes-and-constraints)
 
 ## Layout
 
@@ -20,7 +41,9 @@ Each example has two modes:
 pyproject.toml            uv workspace root (not a package)
 docker-compose.yml        Qdrant + Ollama for the end-to-end modes
 data/corpus/              the demo corpus, one file per format
-data/eval/queries.json    73 question/evidence pairs used for scoring
+data/eval/queries.json    versioned dataset: 84 queries, train/dev/test splits
+data/runs/                persisted benchmark runs (json + csv) + RAG reports
+docs/                     ARCHITECTURE, METHODOLOGY, MIGRATION, DEPLOYMENT
 
 packages/
   chunking-core/          the shared library every strategy depends on
@@ -29,15 +52,28 @@ packages/
       corpus.py               Corpus
       embeddings.py           EmbeddingProvider, OllamaEmbeddingProvider
       vectorstore.py          VectorStore, QdrantStore
-      evaluate.py             Evaluator, EvaluationCase, RetrievalMetrics
+      evaluate.py             Evaluator, EvaluationCase, RelevantPassage, RetrievalMetrics
+      context_quality.py      ContextQualityScorer — redundancy, diversity, efficiency
       bootstrap.py            Bootstrap, Interval — confidence intervals
+      chat.py                 ChatModel, OllamaChat — chat completion seam
+      checkpoint.py           RunCheckpoint — resume long runs
+      logging.py              StructuredLogger — event key=value lines
+      metadata.py             MetadataEnricher — chunk IDs, offsets, hashes
+      operational.py          Stopwatch, TimedRetriever, OperationalProfiler, OperationalMetrics
+      provenance.py           ExperimentRun, RunRecorder, RunStore, CompatibilityGuard
+      rag_eval.py             RagEvaluator, OllamaAnswerGenerator, LLMJudgeEvaluator, LLMJudgePrompt
+      rerank.py               Reranker, LexicalReranker, RerankingRetriever
       tokenize.py             TokenCounter — embedding-model tokenizer
       report.py               ChunkReporter, ChunkStats
       pipeline.py             RetrievalPipeline
       strategy.py             ChunkingStrategy — the base every strategy subclasses
       sweep.py                TuningSweep, SweepResult, SweepCli
   benchmark/              the common benchmark across all eight strategies
-    src/benchmark/main.py
+    src/benchmark/main.py       BenchmarkRunner, BenchmarkCli
+    src/benchmark/compare.py    CompareCli — diff two saved runs
+    src/benchmark/report.py     ReportBuilder — robustness + overall comparison (Reports D/E)
+    src/benchmark/ablation.py   AblationRunner — controlled ablations
+    src/benchmark/rag.py        RagBenchmarkRunner/RagBenchmarkCli — end-to-end RAG eval
   <n>-<name>/             one package per strategy
     src/strategy_<n>_<name>/
       strategy.py           the ChunkingStrategy subclass
@@ -78,8 +114,22 @@ example is a subclass that only says how it chunks:
 | `EmbeddingProvider` / `OllamaEmbeddingProvider` | the embedding seam |
 | `VectorStore` / `QdrantStore` | the storage seam: `add`, `retriever`, `drop` |
 | `RetrievalPipeline` | wires a store to the evaluator |
-| `Evaluator` | loads cases and returns `RetrievalMetrics` (six metrics) |
+| `Evaluator` | loads cases and returns `RetrievalMetrics` (eight metrics) |
+| `MetadataEnricher` | stamps stable IDs, offsets, content hash, token count and provenance onto chunks |
+| `ExperimentRun` / `RunRecorder` / `RunStore` | provenance record, writing and loading of benchmark runs |
+| `CompatibilityGuard` | refuses comparison of runs that measured different things |
+| `OperationalProfiler` / `OperationalMetrics` | indexing time, throughput, query latency, memory and storage |
+| `Stopwatch` / `TimedRetriever` | timing primitive and per-query latency recorder |
+| `RagEvaluator` / `RagReport` | end-to-end answer evaluation: retrieve → generate → judge |
+| `DeterministicAnswerGenerator` / `DeterministicAnswerJudge` | offline extractive generator and lexical judge |
+| `OllamaAnswerGenerator` / `OllamaChat` | grounded generative answerer and the chat completion client |
+| `LLMJudgeEvaluator` / `LLMJudgeReport` | aggregates LLM-as-judge 0–5 verdicts (not ground truth) |
+| `LLMAnswerJudge` / `LLMJudgePrompt` | the judge prompt and parse seam |
 | `Bootstrap` / `Interval` | confidence intervals and paired comparisons |
+| `ContextQualityScorer` | lexical context quality: relevance, redundancy, diversity, token efficiency |
+| `Reranker` / `LexicalReranker` / `RerankingRetriever` | reranking seam for the rerank ablation |
+| `RunCheckpoint` | resumable checkpoint for long RAG runs |
+| `StructuredLogger` | `event key=value` log lines |
 | `TokenCounter` | token counts from the embedding model's own tokenizer |
 | `ChunkReporter` / `ChunkStats` | statistics and console output |
 | `Settings` / `SettingsParser` | command line parsing into one options object |
@@ -131,6 +181,14 @@ network I/O, why `Evaluator.normalize` collapses whitespace before matching, or
 that `RetrievalPipeline.score` returns `None` when no cases match the selected
 kinds.
 
+Longer documents live in [`docs/`](docs/):
+
+- [ARCHITECTURE.md](docs/ARCHITECTURE.md) — layers, seams, data model
+- [METHODOLOGY.md](docs/METHODOLOGY.md) — dataset, metrics, statistics, comparability
+- [MIGRATION.md](docs/MIGRATION.md) — workspace layout, dataset v1→v2.1, API changes
+- [FINDINGS.md](docs/FINDINGS.md) — Phase-1 audit: the issue, evidence, severity and status
+- [DEPLOYMENT.md](docs/DEPLOYMENT.md) — configuration, reliability, scaling
+
 ## Setup
 
 Requires `uv`, Docker and `make`.
@@ -152,7 +210,13 @@ Other targets:
 |---|---|
 | `make setup` | install deps, start services, fetch the model — without running anything |
 | `make test` | everything above, then run all strategies and summarise |
-| `make benchmark` | run **all eight** strategies on identical questions (held-out test split) |
+| `make benchmark` | run **all eight** strategies on identical questions (held-out test split), saving a versioned run record |
+| `make compare` | diff the two most recent saved runs (refuses incompatible ones) |
+| `make rag-eval` | end-to-end RAG evaluation: extractive answers, lexical answer metrics |
+| `make rag-eval-llm` | end-to-end RAG evaluation with `qwen2.5:3b` as generator and LLM-as-judge |
+| `make report` | Reports D and E (robustness breakdown, overall comparison, Pareto) for the latest run |
+| `make ablation` | controlled ablations: chunk size, overlap, rerank, parent, late vs standard |
+| `make coverage` | unit tests with a coverage report (fails under 80%) |
 | `make chunk` | run all strategies in chunk-only mode. **No Docker needed.** |
 | `make sweep` | the chunk-size / overlap tuning sweep (dev split) |
 | `make late` | the late-chunking example only |
@@ -185,29 +249,41 @@ uv run strategy-07-parent-document --parent-chunk-size 3000
 
 Every example accepts `--kinds` to pick corpus documents (`markdown python html json
 prose longform`), `--corpus` to point elsewhere, `--collection` to choose a Qdrant
-collection, `--k` for how many chunks to retrieve, `--split dev|test` to score one
+collection, `--k` for how many chunks to retrieve, `--split train|dev|test` to score one
 evaluation split, and `--no-reset` to reuse an existing collection.
 
 ## Scoring
 
-`data/eval/queries.json` holds 73 question/evidence pairs tagged by document kind,
-question type and an evaluation split (`dev`/`test`). A retrieved chunk counts as
-relevant when it contains one of the question's evidence passages verbatim
-(whitespace-normalised). Each example reports six numbers:
+`data/eval/queries.json` is a **versioned** dataset (v2.2.0; `schema`/`version`/
+`provenance`) of 84 queries, each carrying graded relevant passages plus provenance:
+`query_id`, `difficulty`, `category`, `document_type`, `expected_answer`,
+`answer_sources`, `source_document_ids`, `relevant_passage_ids` (passages have stable
+ids) and a `train` (14) / `dev` (34) / `test` (36) split. Query categories cover
+`factual`, `multi-hop`, `tabular`, `negation`, `coreference`, `distributed`,
+`ambiguous`, `code`, `long-document`, `hierarchical` and `across-documents`. Tune on `dev`, report on
+`test`, keep `train` for exemplars. A retrieved chunk is relevant to a passage when it
+contains it verbatim (whitespace-normalised); the passage's *grade* feeds graded NDCG.
+Grades are seeded (primary = 3, supporting = 2) and are **not yet human judgments** —
+see the dataset provenance note before quoting graded NDCG as a result.
 
-- **Evidence hit rate** — share of questions where an evidence passage appeared in the
-  top `k`. Answers "did we find it". It is *not* retrieval accuracy: a chunk that
-  contains the passage plus irrelevant text still counts, and a correct answer in
-  different words does not.
-- **MRR** — mean of `1/rank` for the first relevant chunk. "How high did we rank it."
-- **NDCG@k** — discounted cumulative gain, rewarding relevant chunks ranked early and
-  multiple relevant chunks found.
-- **Context precision** — share of the `k` retrieved chunks that are relevant. "How much
-  of the context is relevant."
-- **Passage recall** — share of the question's evidence passages that were found. "Did we
-  get all the evidence."
-- **Retrieved tokens** — average tokens returned per query, a proxy for the context
-  budget spent.
+Each example reports the standard IR metric set at depth `k` (default 5):
+
+- **Hit@K** — share of queries with any relevant chunk in the top `k`.
+- **Recall@K** — share of a query's graded passages found (passage-level).
+- **Precision@K** — share of the `k` chunks that are relevant (chunk-level).
+- **MRR@K** — mean reciprocal rank of the first relevant chunk.
+- **NDCG@K** — graded, discounting passages by discovery position against the ideal ranking.
+- **MAP@K** — binary chunk-level mean average precision.
+- **Mean Rank** — average first-relevant rank (miss = `k+1`).
+- **Retrieved tokens** — average token budget returned per query.
+
+Context-quality metrics (lexical, per query, in `context_quality.py`):
+
+- **context relevance** — share of the question's content tokens found in the context.
+- **context redundancy** — mean pairwise Jaccard between retrieved chunk token sets.
+- **context diversity** — `1 - context_redundancy`.
+- **token efficiency** — share of retrieved tokens in chunks containing gold evidence.
+- **duplicate context ratio** — share of chunks that near-duplicate an earlier chunk.
 
 Token counts use the embedding model's own tokenizer (`nomic-embed-text` via
 `tokenizers`), not `cl100k_base`, which undercounts a BERT model.
@@ -227,8 +303,12 @@ ones) embedding model, scoring the held-out `test` split:
 ```bash
 make benchmark
 # or
-uv run chunking-benchmark --split test --k 5
+uv run chunking-benchmark --split test --ks 1 3 5 10 20
 ```
+
+`--ks` sets the retrieval depths. When more than one is given, a headline table shows
+hit/MRR/NDCG/MAP at each depth (a single retrieval pass, truncated per `k`). The detailed
+per-strategy table and pairwise comparisons use the first `k` in the list.
 
 The common corpus is `markdown` and `html` — the only kinds every strategy can process,
 since the format-specific splitters require them while the generic ones handle anything.
@@ -242,14 +322,290 @@ is compared pairwise against the recursive default, with a difference marked sig
 only when its paired interval excludes zero. Use `--split all` to score both splits when
 you want more signal than the small held-out set provides.
 
-The honest headline on this corpus: **all eight tie at 100% evidence hit rate.** On
-easy single-hop factual questions every strategy finds the answer; the real discriminator
-is the **retrieved-token budget** — structure-aware spends ~346 tokens per query against
-~842 for the recursive default, late chunking ~428, parent-document ~608. That is the
-number to optimise, not hit rate.
+The honest headline on this corpus: **at k=1 the strategies separate** (semantic 100%
+hit, the rest 82–91%), and **by k=5 they all tie at 100%** while the discriminator
+becomes the **retrieved-token budget** — structure-aware spends ~346 tokens per query
+against ~842 for the recursive default. That is the number to optimise, not hit rate.
 
 Parent-document, structure-aware, structured and late chunking are no longer excluded;
 their caveats are stated above instead of hidden.
+
+## Run provenance and comparing runs
+
+Every benchmark run is persisted with full provenance under `data/runs/`:
+
+```
+data/runs/<run_id>.json   full record: dataset fingerprint, env, config, raw per-query results
+data/runs/<run_id>.csv    one row per strategy and depth, for spreadsheets
+```
+
+A run record (`ExperimentRun`) contains:
+
+- **dataset** — version, SHA-256 and query count, so an edited dataset is detected
+- **environment** — Python, platform and tracked package versions
+- **config** — kinds, split, `ks`, seed, resamples, embedding model and endpoints
+- **results** — per strategy: the aggregate metrics, the raw per-query details, and the
+  **operational metrics** (see below)
+
+The `run_id` is a UTC timestamp plus a hash of the dataset fingerprint and the config,
+so two runs under identical conditions share the same suffix — a quick reproducibility
+signal (`--no-save` skips persistence, `--runs-dir` changes the location).
+
+```bash
+make compare                  # equal to: uv run chunking-compare
+uv run chunking-compare --list
+uv run chunking-compare <base-run-id> <target-run-id>
+```
+
+`chunking-compare` diffs two runs per strategy and per common depth, including an
+`(operational)` block when both runs carry operational metrics. It **refuses** to
+compare runs that measured different things — different dataset version/content, corpus
+kinds or split — and names the incompatibility rather than silently mixing results.
+`--force` overrides with a warning.
+
+## Operational metrics
+
+Quality is only half the picture; the benchmark also measures cost per strategy.
+`OperationalProfiler` (`chunking_core/operational.py`) records, for each strategy:
+
+| Metric | Meaning |
+|---|---|
+| `chunks` | units the strategy produced (parents for 07) |
+| `tokens_total` / `tokens_avg` / `tokens_median` / `tokens_p95` / `tokens_max` | chunk size in the embedding-model tokenizer |
+| `index_seconds` | wall time for the chunk + embed + index step |
+| `index_chunks_per_s`, `index_tokens_per_s` | indexing throughput |
+| `query_latency_mean_ms`, `query_latency_p50_ms`, `query_latency_p95_ms` | per-`invoke` retrieval latency |
+| `queries_timed` | how many queries were timed |
+| `peak_rss_mb` | process peak RSS — a **ceiling**, not a per-strategy delta |
+| `storage_points`, `storage_vector_bytes` | Qdrant points and an estimate of vector bytes (points × dimension × 4) |
+
+They print as an "Operational profile" table after the confidence-interval table, are
+stored on each strategy in the run record (`results[].operational`), and appear in the
+CSV as extra columns.
+
+Measured on the sample corpus (one run — timings are wall-clock and load-dependent):
+
+| Strategy | Chunks | tok_avg | index_s | chunks/s | q_mean_ms | q_p95_ms | rss_mb | points |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 01 Fixed character | 4 | 201.8 | 1.60 | 2.5 | 91.3 | 146.3 | 155 | 4 |
+| 02 Recursive (default) | 5 | 168.4 | 1.33 | 3.8 | 87.8 | 121.0 | 162 | 5 |
+| 03 Structured | 7 | 113.0 | 1.92 | 3.6 | 58.6 | 122.7 | 171 | 7 |
+| 04 Token-based | 4 | 203.8 | 1.39 | 2.9 | 60.1 | 88.8 | 211 | 4 |
+| 05 Structure-aware | 13 | 47.3 | 2.25 | 5.8 | 31.7 | 53.0 | 212 | 13 |
+| 06 Semantic | 4 | 196.2 | 3.22 | 1.2 | 25.6 | 42.7 | 215 | 4 |
+| 07 Parent document | 2 | 390.5 | 0.99 | 2.0 | 28.0 | 58.2 | 220 | 9 |
+| 08 Late chunking | 10 | 87.1 | 1.32 | 7.6 | 3.5 | 4.2 | 558 | 0 |
+
+Caveats: timings are wall-clock, so compare runs on the same machine rather than across
+hardware; `peak_rss_mb` is a process high-water mark that never falls within a process;
+`storage_vector_bytes` is an estimate from point count and vector dimension, not a disk
+measurement; the in-memory late-chunking strategy reports 0 storage points.
+
+## End-to-end RAG evaluation
+
+Retrieval metrics ask "was the right evidence found". `chunking-rag-eval` asks "did the
+system produce a good answer from what it found": for each question it retrieves the
+top-`k` chunks, generates an answer, and scores it against the expected answer and the
+gold evidence.
+
+```bash
+make rag-eval
+# or
+uv run chunking-rag-eval --split test --k 5 --json data/runs/rag.json
+```
+
+**By default, generation is a deterministic extractive baseline and the judge is lexical.**
+`DeterministicAnswerGenerator` picks the retrieved sentence that best matches the question
+and cites its chunk; `DeterministicAnswerJudge` measures token overlap, not meaning. That
+makes these numbers a reproducible lower bound, not a claim about a production LLM. The
+JSON report carries the dataset fingerprint and environment provenance alongside the
+per-query details; a CSV with one row per strategy is written next to it. Run
+warnings (e.g. unparseable LLM verdicts, comparability caveats) and the model digest
+are recorded there too.
+
+A real generative model can take either role:
+
+```bash
+docker exec chunking-ollama ollama pull qwen2.5:3b          # once, ~1.9 GB
+make rag-eval-llm
+# == uv run chunking-rag-eval --generator ollama --judge llm --chat-model qwen2.5:3b \
+#      --json data/runs/rag-llm.json
+```
+
+`OllamaAnswerGenerator` answers grounded on the numbered evidence and cites the numbers it
+used (`[1]`); `LLMJudgeEvaluator` scores each answer 0-5 on faithfulness, completeness and
+relevance; the lexical metrics are computed on the same answers in the same pass, without
+generating twice. `--generator ollama` alone runs lexical metrics on generated answers;
+`--judge llm` alone judges the extractive answers.
+
+`RagEvaluator` computes eight metrics (all `[0,1]`):
+
+| Metric | Definition |
+|---|---|
+| `answer_correctness` | token F1 between answer and `expected_answer` |
+| `answer_completeness` | recall of `expected_answer` tokens in the answer |
+| `answer_relevance` | share of question content tokens present in the answer |
+| `faithfulness` | share of answer tokens found in the retrieved context |
+| `groundedness` | share of answer sentences fully supported by the context |
+| `hallucination_rate` | `1 - faithfulness` (reported for clarity; it is the complement) |
+| `citation_accuracy` | share of cited chunks that contain a gold evidence passage |
+| `retrieval_to_answer_consistency` | share of answer tokens drawn from gold evidence |
+
+Measured on the sample corpus (`test` split, `k=5`, `n=11`):
+
+| Strategy | correct | complete | relevant | faithful | grounded | halluc | citation | consist |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 01 Fixed character | 36.4% | 83.6% | 60.3% | 100.0% | 100.0% | 0.0% | 100.0% | 29.3% |
+| 02 Recursive (default) | 37.0% | 83.6% | 60.3% | 100.0% | 100.0% | 0.0% | 100.0% | 29.7% |
+| 03 Structured | 39.7% | 84.5% | 60.3% | 100.0% | 100.0% | 0.0% | 90.9% | 31.1% |
+| 04 Token-based | 40.0% | 83.6% | 60.3% | 100.0% | 100.0% | 0.0% | 100.0% | 31.9% |
+| 05 Structure-aware | 53.7% | 74.5% | 58.5% | 100.0% | 100.0% | 0.0% | 90.9% | 51.9% |
+| 06 Semantic | 36.4% | 83.6% | 60.3% | 100.0% | 100.0% | 0.0% | 100.0% | 29.3% |
+| 07 Parent document | 36.4% | 83.6% | 60.3% | 100.0% | 100.0% | 0.0% | 100.0% | 29.3% |
+| 08 Late chunking | 43.3% | 82.7% | 60.3% | 100.0% | 100.0% | 0.0% | 90.9% | 35.4% |
+
+How to read this: **faithfulness, groundedness and hallucination are 100% / 0% by
+construction** — the extractive generator can only copy a sentence from the retrieved
+context, so it cannot hallucinate. Those metrics only become informative with a
+generative model. The discriminating columns are `answer_correctness` (structure-aware
+leads at 53.7%) and `retrieval_to_answer_consistency` (51.9%).
+
+### LLM-as-judge with a real model
+
+Run with `--generator ollama --judge llm --chat-model qwen2.5:3b` (`test` split, `k=5`,
+`n=11` per strategy, 88/88 verdicts parsed):
+
+| Strategy | faithfulness | completeness | relevance | mean |
+|---|---:|---:|---:|---:|
+| 01 Fixed character | 3.45 | 3.18 | 4.36 | 3.67 |
+| 02 Recursive (default) | 4.18 | 3.82 | 4.36 | 4.12 |
+| 03 Structured | 2.27 | 2.27 | 5.00 | 3.18 |
+| 04 Token-based | 3.27 | 3.09 | 4.27 | 3.55 |
+| 05 Structure-aware | 4.18 | 3.91 | 4.82 | 4.30 |
+| 06 Semantic | 4.64 | 4.45 | 4.82 | 4.64 |
+| 07 Parent document | 3.91 | 3.82 | 4.91 | 4.21 |
+| 08 Late chunking | 3.73 | 3.36 | 4.36 | 3.82 |
+
+The lexical metrics on the *same* answers (computed in the same pass) gave
+`answer_correctness` from 25.8% (Structured) to 45.3% (Parent document), and
+`faithfulness` from 62.2% to 85.9% — the deterministically-measured, model-free view of
+the same generated answers. Full per-query details (answer text, citations, verdict) are
+written to `data/runs/rag-llm.json` when you run `make rag-eval-llm` — the directory is
+gitignored (generated, machine-specific), so it is not shipped in the repository.
+
+**How far to trust this.** These are a 3B model's self-reported scores, not ground truth:
+
+- **Not validated against human judgments** — no human-labelled answers exist in this
+  repository. As a consistency check, the LLM mean correlates with the lexical
+  `answer_correctness` at Pearson **0.56** across the 88 answers; the two rankings agree
+  only partly (LLM top-3: Semantic, Structure-aware, Parent document; lexical top-3:
+  Parent document, Structure-aware, Late chunking).
+- **Prompt-sensitive.** The first instruction-first prompt scored a correct answer
+  1/1/1 with this model; the current wording (question, reference answer, model answer
+  and evidence first, rubric last, 0–5 scale) scores it 5/5/5, a missing answer 0/0/5
+  and a wrong answer 0/2/3.
+- **Not bit-reproducible.** At temperature 0 generation was repeatable on short prompts
+  but not on full 5-context prompts; the two runs of the same configuration gave
+  different lexical numbers (e.g. Fixed character `answer_correctness` 41.2% then
+  28.3%). Treat LLM-generated evaluation as stochastic and compare within a run.
+- **Different scale from the lexical metrics** — 0–5 ordinal scores, not `[0,1]` token
+  overlap; do not average the two together.
+
+`LLMAnswerJudge` and `LLMJudgePrompt` are the seam; `OllamaChat` is the chat client
+(`OLLAMA_BASE_URL`, default `http://localhost:11434`).
+
+## Reports D and E
+
+`chunking-report` reads the latest saved run and prints:
+
+- **Report D — robustness**: per strategy, the retrieval metrics averaged by
+  `kind`, `category`, `difficulty`, `document_length` (short <1000, medium
+  1000–1800, long ≥1800 chars of the source document) and `depth` (each scored
+  `k`) — where does a strategy do particularly poorly?
+- **Report E — overall comparison**: one row per strategy combining MRR,
+  retrieved tokens, p95 query latency, index time and chunk count, plus the
+  **Pareto frontier** over quality/tokens/latency. An optional weighted
+  composite (`--weights "mrr=0.5,tokens=0.3,latency=0.2"`) is explicit and
+  always shows the normalised dimensions behind it.
+- **Cost estimate**: index tokens + retrieved tokens across queries, priced at
+  `--price-per-mtok` (default 0 — a local Ollama model has no per-token charge).
+
+```bash
+make report                       # latest run, all breakdowns + Pareto
+uv run chunking-report --k 5 --breakdown category
+```
+
+## Ablations
+
+`chunking-ablation` runs controlled experiments, each changing one thing and
+reporting the same retrieval + context-quality metrics:
+
+- **chunk-size** — recursive splitter at 300 / 500 / 800 / 1000 chars
+- **overlap** — overlap 0 / 10 / 20% at fixed size; does overlap buy quality or
+  just redundant context (`context_redundancy`, `duplicate_context_ratio`)?
+- **rerank** — same chunks with and without `LexicalReranker`
+- **parent** — parent-document retrieval vs recursive chunks
+- **late** — late-chunking vectors vs standard chunk vectors (same chunks and
+  questions)
+- **embedding-model** — same chunks, same questions, different embedding models
+  (`nomic-embed-text`, `all-minilm`, `mxbai-embed-large` via Ollama; `--models`
+  selects them)
+- **semantic-threshold** — semantic chunker at breakpoint thresholds 70 / 80 / 90 / 95
+- **separators** — recursive splitter with alternative separator priorities
+  (paragraph+line only, no character fallback, line first)
+- **parent-size** — parent-document strategy at parent sizes 1000 / 2000 / 3000 / 4000
+
+`--separators` is also a CLI option on the recursive, token-based and late-chunking
+strategies, overriding the class-level separator list.
+
+```bash
+make ablation
+uv run chunking-ablation --which overlap
+uv run chunking-ablation --which embedding
+```
+
+Measured on the sample corpus (`test` split, `k=5`, `markdown+html`, `n=11`; one
+run — small sample, read as direction not proof):
+
+| Ablation | Variant | hit | MRR | tokens | redundancy |
+|---|---|---:|---:|---:|---:|
+| chunk size | 300 | 1.000 | 1.000 | 225 | 0.072 |
+| | 500 | 1.000 | 0.909 | 496 | 0.068 |
+| | 800 | 1.000 | 0.909 | 787 | 0.070 |
+| | 1000 | 1.000 | 0.909 | 787 | 0.048 |
+| overlap (size 800) | 0% | 1.000 | 0.909 | 787 | 0.070 |
+| | 10% | 1.000 | 0.909 | 787 | 0.070 |
+| | 20% | 1.000 | 0.932 | 862 | 0.113 |
+| rerank | no rerank | 1.000 | 0.932 | 842 | 0.105 |
+| | lexical rerank | 1.000 | 1.000 | 842 | 0.105 |
+| parent vs recursive | recursive chunks | 1.000 | 0.932 | 842 | 0.105 |
+| | parent document | 1.000 | 0.955 | 608 | 0.044 |
+| late vs standard | standard vectors | 1.000 | 0.955 | 424 | 0.076 |
+| | late vectors | 1.000 | 0.909 | 428 | 0.087 |
+| embedding model | nomic-embed-text | 1.000 | 0.938 | 842 | 0.105 |
+| | all-minilm | 1.000 | 1.000 | 842 | 0.105 |
+| | mxbai-embed-large | 1.000 | 1.000 | 842 | 0.105 |
+| semantic threshold | 70 | 1.000 | 1.000 | 448 | 0.066 |
+| | 80 | 1.000 | 1.000 | 542 | 0.075 |
+| | 90 | 1.000 | 1.000 | 787 | 0.079 |
+| | 95 | 1.000 | 1.000 | 785 | 0.088 |
+| separators | default (para,line,sent,word,char) | 1.000 | 0.938 | 842 | 0.105 |
+| | paragraph,line only | 1.000 | 0.938 | 842 | 0.105 |
+| | no character fallback | 1.000 | 0.938 | 842 | 0.105 |
+| | line first | 1.000 | 0.938 | 859 | 0.115 |
+| parent size | 1000 | 1.000 | 0.944 | 505 | 0.100 |
+| | 2000 | 1.000 | 0.958 | 622 | 0.048 |
+| | 3000 | 1.000 | 0.958 | 622 | 0.048 |
+| | 4000 | 1.000 | 0.958 | 622 | 0.048 |
+
+Reading: smaller chunks (300) and reranking both improved MRR on this sample;
+20% overlap **raised** context redundancy (0.070 → 0.113) for a marginal MRR
+change; parent retrieval answered as well with fewer tokens; and late chunking
+did **not** beat standard vectors on this easy single-hop set (0.909 vs 0.955)
+— the "3% relative gain" from the literature did not reproduce at `n=11`. On
+identical chunks, all-minilm and mxbai-embed-large scored MRR 1.000 against
+nomic-embed-text 0.938 — at this sample size that is a 1-question difference,
+not a model ranking (the embedding ablation also ran on `markdown+html`, n=11).
 
 ## Unit tests
 
@@ -267,8 +623,15 @@ Coverage: `config` (parser → Settings), `corpus` (loading, kind filtering, JSO
 `tokenize` (fallback path), `report` (stats, printing), `pipeline` (index and score
 wiring), `strategy` (defaults, CLI, run flow, benchmark retriever), `sweep`, `embeddings`,
 `vectorstore` naming, `evaluate` (metric math), `bootstrap` (intervals and paired
-comparisons), plus the eight strategies' contracts and dataset integrity checks (every
-evidence passage must exist in its corpus document). 124 tests, ~1.7s.
+comparisons), `metadata` (chunk IDs, offsets, hashes), `operational` (timing, latency,
+percentiles, storage estimate), `provenance` (run records, compatibility guard),
+`rag_eval` (answer metrics, extractive generator, Ollama generator citation parsing,
+LLM-judge prompt/parse, verdict aggregation), `chat` (OllamaChat request shape, retries,
+failures), `context_quality`, `rerank`, `checkpoint`, `logging`, `retrieval` metrics
+validation, and `benchmark.compare` / `benchmark.rag` / `benchmark.report` /
+`benchmark.ablation` CLI surfaces, plus the eight strategies' contracts and dataset
+integrity checks (every evidence passage must exist in a corpus document). 280 tests,
+~2.7s, **83% line coverage** (`make coverage`, fails under 80%).
 
 ## Measured on this corpus
 
@@ -322,6 +685,14 @@ full default sweep takes about a minute. On this corpus smaller chunks won:
 
 ## Notes and constraints
 
+- **Chunks carry integrity metadata.** After splitting, every chunk is stamped with
+  `doc_id`, a deterministic `chunk_id` (`<doc>:<index>:<hash12>`), `chunk_index`,
+  `parent_id` (`null` for single-level chunking; the parent-document strategy
+  links every child to its parent's `chunk_id`), `created_at` (UTC),
+  `strategy`, `config`, `content_hash`
+  (SHA-256), `token_count`, best-effort `start_char`/`end_char` (‑1 when a splitter
+  rewrites text, e.g. JSON or header-stripping), and `section_hierarchy`. This survives
+  indexing — verified as a full round-trip through Qdrant.
 - **`qdrant-client` is capped below 1.16** by `langchain-qdrant` 1.2.0, so the compose
   file pins the Qdrant *server* to `v1.15.5` to match. Do not bump the server image
   without checking the client constraint.

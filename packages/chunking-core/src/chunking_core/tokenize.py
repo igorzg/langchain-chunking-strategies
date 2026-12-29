@@ -36,7 +36,10 @@ class TokenCounter:
         if self._count_fn is not None:
             return
 
+        allow_download = os.environ.get("CHUNKING_ALLOW_TOKENIZER_DOWNLOAD", "1") != "0"
         try:
+            if not allow_download:
+                raise RuntimeError("tokenizer download disabled by env")
             from tokenizers import Tokenizer
 
             tokenizer = Tokenizer.from_pretrained(NOMIC_TOKENIZER)

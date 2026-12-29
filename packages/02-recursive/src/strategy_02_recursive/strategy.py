@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-from chunking_core import ChunkingStrategy
+from chunking_core import ChunkingStrategy, SettingsParser
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
@@ -37,6 +37,20 @@ class RecursiveStrategy(ChunkingStrategy):
     default_chunk_size: ClassVar[int] = 800
     default_overlap: ClassVar[int] = 120
 
+    def configure(self, parser: SettingsParser) -> None:
+        """Add the separator override option.
+
+        Args:
+            parser: Parser to add ``--separators`` to. The value arrives in
+                ``settings.extras`` and overrides the class default.
+        """
+        parser.add_argument(
+            "--separators",
+            nargs="*",
+            default=None,
+            help="separator priority for recursive splitting (overrides the class default)",
+        )
+
     def split(self, documents: list[Document]) -> list[Document]:
         """Split recursively through the separator priority list.
 
@@ -49,7 +63,7 @@ class RecursiveStrategy(ChunkingStrategy):
         splitter = RecursiveCharacterTextSplitter(
             chunk_size=self.settings.chunk_size,
             chunk_overlap=self.settings.overlap,
-            separators=self.SEPARATORS,
+            separators=self.separators,
             keep_separator="end",
         )
         return splitter.split_documents(documents)

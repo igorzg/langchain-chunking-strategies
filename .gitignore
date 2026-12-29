@@ -24,3 +24,10 @@ qdrant_storage/
 .test-output/
 *.log
 .idea
+# Generated experiment artifacts (timestamps, timings, machine-specific)
+data/runs/
+
+# Coverage
+.coverage
+coverage.xml
+htmlcov/

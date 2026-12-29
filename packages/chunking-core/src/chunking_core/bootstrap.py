@@ -18,14 +18,21 @@ from dataclasses import dataclass
 from typing import Any
 
 # Per-query detail key -> (display name, format kind).
-# These keys are what Evaluator.score stores in each detail dict.
+# These keys are what Evaluator._score stores in each detail dict.
 PER_QUERY_METRICS: tuple[tuple[str, str, str], ...] = (
-    ("hit", "evidence hit rate", "pct"),
+    ("hit", "hit rate", "pct"),
+    ("recall", "recall", "pct"),
+    ("precision", "precision", "pct"),
     ("rr", "MRR", "dec"),
     ("ndcg", "NDCG", "dec"),
-    ("context_precision", "context precision", "pct"),
-    ("passage_recall", "passage recall", "pct"),
+    ("ap", "MAP", "dec"),
+    ("rank", "mean rank", "dec"),
     ("retrieved_tokens", "retrieved tokens", "int"),
+    ("context_relevance", "ctx relevance", "pct"),
+    ("context_redundancy", "ctx redundancy", "pct"),
+    ("context_diversity", "ctx diversity", "pct"),
+    ("token_efficiency", "token efficiency", "pct"),
+    ("duplicate_context_ratio", "dup context", "pct"),
 )
 
 

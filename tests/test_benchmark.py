@@ -40,29 +40,54 @@ def test_pairwise_keys_are_valid_per_query_metrics():
 
 def test_runner_stores_configuration():
     runner = BenchmarkRunner(
-        kinds=["markdown"], split="test", k=5, seed=7, resamples=100
+        kinds=["markdown"], split="test", ks=[1, 5], seed=7, resamples=100
     )
     assert runner.kinds == ["markdown"]
     assert runner.split == "test"
-    assert runner.k == 5
+    assert runner.ks == [1, 5]
+    assert runner.k == 1  # primary k is the first of ks
     assert runner.seed == 7
     assert runner.resamples == 100
+    assert runner.save is True
+    assert runner.runs_dir == "data/runs"
 
 
 def test_cli_defaults():
     args = BenchmarkCli()._parser.parse_args([])
     assert args.kinds == DEFAULT_KINDS
     assert args.split == "test"
-    assert args.k == 5
+    assert args.ks == [5]
     assert args.resamples == 2000
     assert args.seed == 42
+    assert args.runs_dir == "data/runs"
+    assert args.no_save is False
 
 
 def test_cli_accepts_overrides():
     args = BenchmarkCli()._parser.parse_args(
-        ["--kinds", "markdown", "html", "prose", "--split", "all", "--k", "3", "--seed", "1"]
+        [
+            "--kinds",
+            "markdown",
+            "html",
+            "prose",
+            "--split",
+            "all",
+            "--ks",
+            "1",
+            "3",
+            "5",
+            "10",
+            "20",
+            "--seed",
+            "1",
+            "--no-save",
+            "--runs-dir",
+            "/tmp/runs",
+        ]
     )
     assert args.kinds == ["markdown", "html", "prose"]
     assert args.split == "all"
-    assert args.k == 3
+    assert args.ks == [1, 3, 5, 10, 20]
     assert args.seed == 1
+    assert args.no_save is True
+    assert args.runs_dir == "/tmp/runs"

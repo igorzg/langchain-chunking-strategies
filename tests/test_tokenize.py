@@ -35,3 +35,10 @@ def test_count_returns_positive_for_real_text(monkeypatch):
 
     counter = TokenCounter()
     assert counter.count("hello world") > 0
+
+
+def test_download_can_be_disabled_by_env(monkeypatch):
+    monkeypatch.setenv("CHUNKING_ALLOW_TOKENIZER_DOWNLOAD", "0")
+    counter = TokenCounter()
+    assert counter.name == "cl100k_base (estimate)"
+    assert counter.count("one two") > 0

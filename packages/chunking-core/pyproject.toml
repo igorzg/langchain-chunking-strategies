@@ -14,6 +14,8 @@ dependencies = [
     "tiktoken>=0.14.0",
     # For the embedding model's own tokenizer (nomic-embed-text uses BERT WordPiece).
     "tokenizers>=0.20",
+    # For the Ollama chat client used by generative RAG evaluation.
+    "httpx>=0.27",
 ]
 
 [project.scripts]

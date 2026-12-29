@@ -23,7 +23,13 @@ class DummyStrategy(ChunkingStrategy):
 
     def split(self, documents):
         self.seen_documents = documents
-        return [Document(page_content="chunk", metadata={"source": "x"}) for _ in documents]
+        return [
+            Document(
+                page_content="chunk",
+                metadata={"source": doc.metadata["source"], "kind": doc.metadata.get("kind")},
+            )
+            for doc in documents
+        ]
 
 
 class FakeReporter:
@@ -78,6 +84,31 @@ def test_chunk_loads_corpus_and_splits(tmp_path):
     assert len(chunks) == 1
     assert strategy.seen_documents is not None and len(strategy.seen_documents) == 1
     assert strategy.seen_documents[0].metadata["kind"] == "markdown"
+
+
+def test_chunk_enriches_with_integrity_metadata(tmp_path):
+    corpus_dir = make_corpus(tmp_path)
+    strategy = DummyStrategy(Settings(corpus_dir=str(corpus_dir), kinds=["markdown"]))
+    chunks = strategy.chunk()
+
+    metadata = chunks[0].metadata
+    assert metadata["doc_id"] == "handbook.md"
+    assert metadata["chunk_id"].startswith("handbook.md:00000:")
+    assert metadata["chunk_index"] == 0
+    assert metadata["parent_id"] is None
+    assert metadata["strategy"] == "dummy-strategy"
+    assert metadata["config"] == {"chunk_size": 123, "overlap": 45}
+    assert len(metadata["content_hash"]) == 64
+    assert metadata["token_count"] > 0
+    # "chunk" is not a substring of the real corpus, so offsets are honest -1.
+    assert metadata["start_char"] == -1
+    assert metadata["end_char"] == -1
+
+
+def test_chunking_config_merges_extras():
+    strategy = DummyStrategy(Settings())
+    strategy.settings.extras = {"threshold": 90.0}
+    assert strategy.chunking_config() == {"chunk_size": 123, "overlap": 45, "threshold": 90.0}
 
 
 def test_describe_default_is_noop(capsys):
