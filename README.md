@@ -30,6 +30,9 @@ Each example has two modes:
   - [LLM-as-judge with a real model](#llm-as-judge-with-a-real-model)
 - [Reports D and E](#reports-d-and-e)
 - [Ablations](#ablations)
+- [Performance helpers](#performance-helpers)
+- [Benchmark checkpoints](#benchmark-checkpoints)
+- [Human labels and judge validation](#human-labels-and-judge-validation)
 - [Unit tests](#unit-tests)
 - [Measured on this corpus](#measured-on-this-corpus)
 - [Tuning by measuring](#tuning-by-measuring)
@@ -41,7 +44,7 @@ Each example has two modes:
 pyproject.toml            uv workspace root (not a package)
 docker-compose.yml        Qdrant + Ollama for the end-to-end modes
 data/corpus/              the demo corpus, one file per format
-data/eval/queries.json    versioned dataset: 84 queries, train/dev/test splits
+data/eval/queries.json    versioned dataset: 134 queries, train/dev/test splits
 data/runs/                persisted benchmark runs (json + csv) + RAG reports
 docs/                     ARCHITECTURE, METHODOLOGY, MIGRATION, DEPLOYMENT
 
@@ -54,6 +57,10 @@ packages/
       vectorstore.py          VectorStore, QdrantStore
       evaluate.py             Evaluator, EvaluationCase, RelevantPassage, RetrievalMetrics
       context_quality.py      ContextQualityScorer — redundancy, diversity, efficiency
+      parsers.py              DocumentParser, TextFileParser, PdfFileParser, ParserRegistry
+      performance.py          EmbeddingCache, ParallelEmbedder, BatchWriter, IncrementalIndexer, LazyChunker
+      annotation.py           AnnotationStore, RelevanceApplier, JudgeAgreement
+      hybrid.py               BM25Index, HybridRetriever — dense + sparse RRF fusion
       bootstrap.py            Bootstrap, Interval — confidence intervals
       chat.py                 ChatModel, OllamaChat — chat completion seam
       checkpoint.py           RunCheckpoint — resume long runs
@@ -126,7 +133,7 @@ example is a subclass that only says how it chunks:
 | `LLMJudgeEvaluator` / `LLMJudgeReport` | aggregates LLM-as-judge 0–5 verdicts (not ground truth) |
 | `LLMAnswerJudge` / `LLMJudgePrompt` | the judge prompt and parse seam |
 | `Bootstrap` / `Interval` | confidence intervals and paired comparisons |
-| `ContextQualityScorer` | lexical context quality: relevance, redundancy, diversity, token efficiency |
+| `ContextQualityScorer` | lexical context quality: relevance, redundancy, diversity, token efficiency, completeness |
 | `Reranker` / `LexicalReranker` / `RerankingRetriever` | reranking seam for the rerank ablation |
 | `RunCheckpoint` | resumable checkpoint for long RAG runs |
 | `StructuredLogger` | `event key=value` log lines |
@@ -254,11 +261,13 @@ evaluation split, and `--no-reset` to reuse an existing collection.
 
 ## Scoring
 
-`data/eval/queries.json` is a **versioned** dataset (v2.2.0; `schema`/`version`/
-`provenance`) of 84 queries, each carrying graded relevant passages plus provenance:
+`data/eval/queries.json` is a **versioned** dataset (v2.5.0; `schema`/`version`/
+`provenance`) of 134 queries, each carrying graded relevant passages plus provenance:
 `query_id`, `difficulty`, `category`, `document_type`, `expected_answer`,
 `answer_sources`, `source_document_ids`, `relevant_passage_ids` (passages have stable
-ids) and a `train` (14) / `dev` (34) / `test` (36) split. Query categories cover
+ids) and a `train` (14) / `dev` (45) / `test` (75) split. Corpus kinds include `pdf`
+(`platform_faq.pdf`, parsed with pypdf) and `guide` — the real-world
+`retrieval_guide.pdf` (the 18-page chunking guide, 17.7k chars). Query categories cover
 `factual`, `multi-hop`, `tabular`, `negation`, `coreference`, `distributed`,
 `ambiguous`, `code`, `long-document`, `hierarchical` and `across-documents`. Tune on `dev`, report on
 `test`, keep `train` for exemplars. A retrieved chunk is relevant to a passage when it
@@ -284,6 +293,9 @@ Context-quality metrics (lexical, per query, in `context_quality.py`):
 - **context diversity** — `1 - context_redundancy`.
 - **token efficiency** — share of retrieved tokens in chunks containing gold evidence.
 - **duplicate context ratio** — share of chunks that near-duplicate an earlier chunk.
+- **context completeness (coverage)** — share of the expected answer's content tokens
+  present in the retrieved context (falls back to gold-evidence tokens when no expected
+  answer); reported as "context coverage".
 
 Token counts use the embedding model's own tokenizer (`nomic-embed-text` via
 `tokenizers`), not `cl100k_base`, which undercounts a BERT model.
@@ -309,6 +321,12 @@ uv run chunking-benchmark --split test --ks 1 3 5 10 20
 `--ks` sets the retrieval depths. When more than one is given, a headline table shows
 hit/MRR/NDCG/MAP at each depth (a single retrieval pass, truncated per `k`). The detailed
 per-strategy table and pairwise comparisons use the first `k` in the list.
+
+`--repeats N` runs the whole benchmark N times (fresh index each pass) and prints a
+run-to-run variance table (mean ± std) for the primary `k`; each repeat is saved as its
+own run record with a `-r0`, `-r1`, … suffix. Deterministic metrics repeat exactly
+(std 0) — the variance shows up in timings and stochastic LLM components, which is the
+honest reason to use it.
 
 The common corpus is `markdown` and `html` — the only kinds every strategy can process,
 since the format-specific splitters require them while the generic ones handle anything.
@@ -522,7 +540,7 @@ gitignored (generated, machine-specific), so it is not shipped in the repository
   `kind`, `category`, `difficulty`, `document_length` (short <1000, medium
   1000–1800, long ≥1800 chars of the source document) and `depth` (each scored
   `k`) — where does a strategy do particularly poorly?
-- **Report E — overall comparison**: one row per strategy combining MRR,
+- **Report E — overall comparison**: one row per strategy combining MRR, context coverage,
   retrieved tokens, p95 query latency, index time and chunk count, plus the
   **Pareto frontier** over quality/tokens/latency. An optional weighted
   composite (`--weights "mrr=0.5,tokens=0.3,latency=0.2"`) is explicit and
@@ -554,6 +572,9 @@ reporting the same retrieval + context-quality metrics:
 - **separators** — recursive splitter with alternative separator priorities
   (paragraph+line only, no character fallback, line first)
 - **parent-size** — parent-document strategy at parent sizes 1000 / 2000 / 3000 / 4000
+- **semantic-vs-recursive** — semantic chunking (p95) vs recursive 800/120 on the same
+  corpus and questions
+- **hybrid** — dense retrieval vs dense + BM25 fused with reciprocal rank fusion (RRF)
 
 `--separators` is also a CLI option on the recursive, token-based and late-chunking
 strategies, overriding the class-level separator list.
@@ -597,6 +618,10 @@ run — small sample, read as direction not proof):
 | | 2000 | 1.000 | 0.958 | 622 | 0.048 |
 | | 3000 | 1.000 | 0.958 | 622 | 0.048 |
 | | 4000 | 1.000 | 0.958 | 622 | 0.048 |
+| semantic vs recursive | recursive 800/120 | 1.000 | 0.938 | 842 | 0.105 |
+| | semantic p95 | 1.000 | 1.000 | 785 | 0.088 |
+| dense vs hybrid | dense only | 1.000 | 0.938 | 842 | 0.105 |
+| | dense + bm25 (rrf) | 1.000 | 1.000 | 842 | 0.105 |
 
 Reading: smaller chunks (300) and reranking both improved MRR on this sample;
 20% overlap **raised** context redundancy (0.070 → 0.113) for a marginal MRR
@@ -607,6 +632,60 @@ identical chunks, all-minilm and mxbai-embed-large scored MRR 1.000 against
 nomic-embed-text 0.938 — at this sample size that is a 1-question difference,
 not a model ranking (the embedding ablation also ran on `markdown+html`, n=11).
 
+## Performance helpers
+
+`chunking_core/performance.py` provides opt-in pieces, deterministic by default
+(workers=1):
+
+- **`EmbeddingCache`** — wraps an `Embeddings`, memoises by content hash, optional
+  JSON persistence. Enable on the provider: `OllamaEmbeddingProvider(cache=True,
+  cache_path="...")`; stats via `.stats` (`hits`/`misses`).
+- **`ParallelEmbedder`** — embeds texts in batches, optionally with a bounded
+  thread pool (`workers=N`). Keeps input order. Measured against Ollama
+  (`chunking-throughput`, 50 chunks): workers 1 → 3.85 chunks/s, 2 → 3.97, 4 → 3.71 —
+  **no speedup**, the Ollama server serialises requests; vectors identical across
+  worker counts. Use workers=1 unless your embedding server tolerates concurrency.
+- **`BatchWriter`** — writes chunks to a store in batches (`batch_size`).
+- **`IncrementalIndexer`** — manifest of `chunk_id -> content_hash`; writes only new
+  or changed chunks (`added`/`updated`/`skipped`).
+- **`LazyChunker`** — streams a strategy's chunks document by document.
+
+Embedding requests now carry an explicit timeout (`EMBED_TIMEOUT`, default 120 s)
+instead of relying on the HTTP client default; the chat client has a 180 s timeout
+plus bounded backoff.
+
+## Benchmark checkpoints
+
+`chunking-benchmark --checkpoint <file>` records each finished strategy; a restarted
+run with the same file skips them (resumed from the stored metrics/operational record).
+Measured: a second run over a checkpointed benchmark took ~1 s instead of ~31 s.
+
+## Human labels and judge validation
+
+The dataset grades are seeded and the LLM judge is unvalidated until a human fills
+`data/annotations/human_labels.json`:
+
+```bash
+make validate
+# == uv run chunking-validate --rag-report data/runs/rag-llm.json \
+#        --labels data/annotations/human_labels.json
+uv run chunking-validate --apply-grades --labels data/annotations/human_labels.json \
+    --out /tmp/annotated.json
+```
+
+`AnnotationStore` holds grades (0–3 per passage) and verdicts (0–5 per dimension);
+`RelevanceApplier` writes human grades into a copy of the dataset (and updates the
+provenance note to say how many passages were human-graded); `JudgeAgreement`
+reports n, MAE, exact-match rate and Pearson r between the LLM and human scores.
+The labels file ships empty — the mechanism exists, the labels are still owed.
+
+`chunking-validate --write-draft <path>` can produce a **model-drafted** starting
+point (grades copied from the seeded dataset, verdicts from the LLM judge) at any
+path; none is shipped in the repo. It is marked `"source": "model-drafted"`, and
+`chunking-validate` prints a warning and calls agreement against it circular —
+comparing the judge with its own verdicts gives 1.000 and proves nothing. A human
+reviews a draft, corrects it, and copies confirmed rows into `human_labels.json`.
+
 ## Unit tests
 
 The whole core library, all eight strategy classes, the benchmark configuration and the
@@ -614,10 +693,15 @@ evaluation dataset are covered by offline unit tests — no Ollama, Qdrant or ne
 (fakes stand in for the services):
 
 ```bash
-uv run pytest
-# or
+uv run pytest            # unit tests only (offline)
 make test-unit
+make test-integration    # live Qdrant/Ollama tests, marked integration
 ```
+
+Integration tests (`tests/integration/`) hit the running Qdrant and Ollama services, are
+marked `integration`, and are excluded from the default run by `addopts = -m 'not
+integration'` in `pyproject.toml`. Each test skips when its service is unreachable and
+uses a throwaway collection that is dropped afterwards.
 
 Coverage: `config` (parser → Settings), `corpus` (loading, kind filtering, JSON),
 `tokenize` (fallback path), `report` (stats, printing), `pipeline` (index and score
@@ -630,8 +714,9 @@ LLM-judge prompt/parse, verdict aggregation), `chat` (OllamaChat request shape, 
 failures), `context_quality`, `rerank`, `checkpoint`, `logging`, `retrieval` metrics
 validation, and `benchmark.compare` / `benchmark.rag` / `benchmark.report` /
 `benchmark.ablation` CLI surfaces, plus the eight strategies' contracts and dataset
-integrity checks (every evidence passage must exist in a corpus document). 280 tests,
-~2.7s, **83% line coverage** (`make coverage`, fails under 80%).
+integrity checks (every evidence passage must exist in a corpus document). 349 offline tests,
+~2.7s, **83% line coverage** (`make coverage`, fails under 80%), plus 7 live
+integration tests (`make test-integration`).
 
 ## Measured on this corpus
 

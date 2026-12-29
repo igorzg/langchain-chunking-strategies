@@ -21,14 +21,14 @@ def load_dataset():
 def test_dataset_is_versioned_and_named():
     dataset = load_dataset()
     assert dataset["schema"] == "chunking-eval"
-    assert dataset["version"] == "2.2.0"
+    assert dataset["version"] == "2.5.0"
     assert dataset["name"]
     assert "provenance" in dataset
 
 
 def test_dataset_shape_and_fields():
     queries = load_dataset()["queries"]
-    assert len(queries) == 84
+    assert len(queries) == 134
     for entry in queries:
         assert entry["query_id"].strip()
         assert entry["question"].strip()
@@ -69,7 +69,7 @@ def test_splits_are_populated():
     assert counts["train"] > 0
     assert counts["dev"] > 0
     assert counts["test"] > 0
-    assert counts["train"] + counts["dev"] + counts["test"] == 84
+    assert counts["train"] + counts["dev"] + counts["test"] == 134
 
 
 def test_categories_and_difficulties_are_covered():

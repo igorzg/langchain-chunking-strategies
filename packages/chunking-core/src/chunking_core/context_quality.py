@@ -19,6 +19,11 @@ Definitions (per query, over the top-``k`` retrieved chunks):
   containing a gold evidence passage. "How much of the context is useful."
 - **duplicate_context_ratio** — share of chunks that are near-duplicates
   (Jaccard >= :data:`DUPLICATE_THRESHOLD`) of an earlier retrieved chunk.
+- **context_completeness** — share of the expected answer's content tokens that
+  appear in the retrieved context ("does the context carry enough to answer?").
+  Falls back to the gold evidence passages' tokens when no expected answer is
+  given. This is distinct from ``passage_recall`` (binary passage containment):
+  completeness is token-level coverage of what an answer would need to say.
 """
 
 from __future__ import annotations
@@ -57,6 +62,8 @@ class ContextQuality:
         context_diversity: ``1 - context_redundancy``.
         token_efficiency: Share of retrieved tokens in chunks containing gold evidence.
         duplicate_context_ratio: Share of chunks that duplicate an earlier chunk.
+        context_completeness: Share of expected-answer content tokens present in
+            the retrieved context (or gold evidence tokens when no expected answer).
     """
 
     context_relevance: float
@@ -64,6 +71,7 @@ class ContextQuality:
     context_diversity: float
     token_efficiency: float
     duplicate_context_ratio: float
+    context_completeness: float = 0.0
 
     def to_dict(self) -> dict[str, float]:
         """Return the measures as a plain dict."""
@@ -73,6 +81,7 @@ class ContextQuality:
             "context_diversity": self.context_diversity,
             "token_efficiency": self.token_efficiency,
             "duplicate_context_ratio": self.duplicate_context_ratio,
+            "context_completeness": self.context_completeness,
         }
 
 
@@ -103,6 +112,7 @@ class ContextQualityScorer:
         question: str,
         chunks: list[str],
         targets: list[str] | None = None,
+        expected_answer: str = "",
     ) -> ContextQuality:
         """Score the retrieved context for one question.
 
@@ -111,12 +121,15 @@ class ContextQualityScorer:
             chunks: Retrieved chunk texts, best first.
             targets: Normalised gold evidence passages. Used by
                 ``token_efficiency``; when omitted efficiency is ``0.0``.
+            expected_answer: The dataset's expected answer. Used by
+                ``context_completeness``; when empty, the gold evidence tokens
+                are compared instead.
 
         Returns:
             The context-quality measures. An empty chunk list yields zeroes.
         """
         if not chunks:
-            return ContextQuality(0.0, 0.0, 1.0, 0.0, 0.0)
+            return ContextQuality(0.0, 0.0, 1.0, 0.0, 0.0, 0.0)
 
         token_sets = [set(self.tokens(chunk)) for chunk in chunks]
 
@@ -156,11 +169,20 @@ class ContextQualityScorer:
                 useful += len(tokens)
         efficiency = useful / total if total else 0.0
 
+        # Completeness: coverage of the tokens an answer needs to say.
+        required = self.content_tokens(expected_answer) if expected_answer else set()
+        if not required:
+            required = self.content_tokens(" ".join(targets or []))
+        completeness = (
+            len(required & context_tokens) / len(required) if required else 0.0
+        )
+
         return ContextQuality(
             context_relevance=relevance,
             context_redundancy=redundancy,
             context_diversity=1.0 - redundancy,
             token_efficiency=efficiency,
             duplicate_context_ratio=duplicate_ratio,
+            context_completeness=completeness,
         )
 

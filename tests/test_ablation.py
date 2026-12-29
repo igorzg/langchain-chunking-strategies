@@ -144,3 +144,23 @@ def test_separators_cli_option_lands_in_extras():
     strategy = TokenBasedStrategy(Settings())
     parsed = strategy.build_parser().parse(["--separators", "\n\n", "\n"])
     assert parsed.extras["separators"] == ["\n\n", "\n"]
+
+
+def test_semantic_vs_recursive_is_a_valid_choice():
+    args = AblationCli()._parser.parse_args(["--which", "semantic-vs-recursive"])
+    assert args.which == "semantic-vs-recursive"
+
+
+def test_runner_exposes_semantic_vs_recursive():
+    runner = AblationRunner(kinds=["markdown"], split="test", k=3)
+    assert callable(runner.semantic_vs_recursive)
+
+
+def test_hybrid_is_a_valid_choice():
+    args = AblationCli()._parser.parse_args(["--which", "hybrid"])
+    assert args.which == "hybrid"
+
+
+def test_runner_exposes_hybrid():
+    runner = AblationRunner(kinds=["markdown"], split="test", k=3)
+    assert callable(runner.hybrid)

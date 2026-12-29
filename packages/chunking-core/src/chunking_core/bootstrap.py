@@ -33,6 +33,7 @@ PER_QUERY_METRICS: tuple[tuple[str, str, str], ...] = (
     ("context_diversity", "ctx diversity", "pct"),
     ("token_efficiency", "token efficiency", "pct"),
     ("duplicate_context_ratio", "dup context", "pct"),
+    ("context_completeness", "ctx coverage", "pct"),
 )
 
 

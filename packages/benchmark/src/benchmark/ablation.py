@@ -14,6 +14,9 @@ metrics, so the effect of that component is isolated:
 - ``semantic-threshold`` — semantic chunker at several breakpoint thresholds.
 - ``separators``         — recursive splitter with different separator configs.
 - ``parent-size``        — parent chunk size for the parent-document strategy.
+- ``semantic-vs-recursive`` — semantic chunking vs recursive chunking on the
+                           same corpus and questions (the strategy head-to-head).
+- ``hybrid``             — dense retrieval vs dense + BM25 fused with RRF.
 
 All ablations share the same documents, question set, embedding model and
 retrieval depth. Usage::
@@ -31,8 +34,10 @@ from dataclasses import dataclass
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from chunking_core import (
+    BM25Index,
     Corpus,
     Evaluator,
+    HybridRetriever,
     LexicalReranker,
     OllamaEmbeddingProvider,
     QdrantStore,
@@ -147,6 +152,30 @@ class AblationRunner:
             store.drop()
         return [self._row("no rerank", plain), self._row("lexical rerank", reranked)]
 
+    def hybrid(self, size: int = 800, overlap: int = 120) -> list[AblationRow]:
+        """Same chunks: dense retrieval vs dense + BM25 fused with RRF.
+
+        Both variants query the same Qdrant collection; the hybrid adds a BM25
+        index over the same chunks and fuses the two rankings. Retrieval depth
+        and candidates (10) are held identical.
+        """
+        chunks = self._chunks(size=size, overlap=overlap)
+        embeddings = OllamaEmbeddingProvider().embeddings()
+        store = QdrantStore(embeddings, "ablation-hybrid", reset=True)
+        store.add(chunks)
+        try:
+            dense = self.evaluator.score(store.retriever(self.k), self.cases, k=self.k)
+            hybrid_retriever = HybridRetriever(
+                store.retriever(10),
+                BM25Index(chunks),
+                k=self.k,
+                candidates=10,
+            )
+            hybrid = self.evaluator.score(hybrid_retriever, self.cases, k=self.k)
+        finally:
+            store.drop()
+        return [self._row("dense only", dense), self._row("dense + bm25 (rrf)", hybrid)]
+
     def _strategy_retriever(self, module: str, class_name: str, extras=None, **mode):
         cls = getattr(importlib.import_module(module), class_name)
         strategy = cls(
@@ -258,6 +287,33 @@ class AblationRunner:
             rows.append(self._row(f"parent={size}", metrics))
         return rows
 
+    def semantic_vs_recursive(self) -> list[AblationRow]:
+        """Semantic chunking vs recursive chunking, same corpus and questions.
+
+        Recursive runs at its default 800/120 split; semantic runs at its
+        default 95th-percentile breakpoint. Both index into Qdrant with the
+        same embedding model and are scored on the same cases at the same k.
+        """
+        rows = []
+        recursive = self._evaluate(
+            self._chunks(size=800, overlap=120), "ablation-svsr-recursive"
+        )
+        rows.append(self._row("recursive 800/120", recursive))
+
+        cls = getattr(
+            importlib.import_module("strategy_06_semantic.strategy"), "SemanticStrategy"
+        )
+        strategy = cls(
+            Settings(
+                kinds=self.kinds,
+                extras={"threshold": 95.0, "threshold_type": "percentile"},
+            )
+        )
+        semantic_chunks = strategy.chunk()
+        semantic = self._evaluate(semantic_chunks, "ablation-svsr-semantic")
+        rows.append(self._row("semantic p95", semantic))
+        return rows
+
     def print_rows(self, title: str, rows: list[AblationRow]) -> None:
         """Print an ablation table."""
         print(f"\n== ablation: {title} ==\n")
@@ -283,6 +339,8 @@ class AblationCli:
         "semantic-threshold",
         "separators",
         "parent-size",
+        "semantic-vs-recursive",
+        "hybrid",
     )
 
     def __init__(self) -> None:
@@ -320,6 +378,8 @@ class AblationCli:
             ("semantic-threshold", "semantic threshold", runner.semantic_threshold),
             ("separators", "separators", runner.separators),
             ("parent-size", "parent chunk size", runner.parent_size),
+            ("semantic-vs-recursive", "semantic vs recursive", runner.semantic_vs_recursive),
+            ("hybrid", "dense vs hybrid", runner.hybrid),
         )
         for choice, title, method in selected:
             if args.which != "all" and args.which != choice:

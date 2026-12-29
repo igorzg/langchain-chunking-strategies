@@ -152,7 +152,7 @@ def test_cli_defaults():
 
 def test_document_length_buckets_from_corpus():
     buckets = RobustnessBreakdown.document_length_buckets()
-    assert set(buckets) == {"markdown", "python", "html", "json", "prose", "longform"}
+    assert set(buckets) == {"markdown", "python", "html", "json", "prose", "longform", "pdf", "guide"}
     assert set(buckets.values()) <= {"short", "medium", "long"}
 
 
@@ -222,3 +222,17 @@ def test_depth_breakdown_is_n_weighted_across_kinds():
     summary = RobustnessBreakdown.summarize_depths(result)
     assert summary["k=5"]["n"] == 4.0
     assert summary["k=5"]["hit"] == pytest.approx(0.75)
+
+
+def test_overall_table_shows_coverage_column(capsys):
+    result = StrategyResult(
+        strategy="A",
+        metrics={5: {"queries": 2, "mrr": 0.9, "retrieved_tokens": 50.0, "context_completeness": 0.75}},
+        details={5: [{"kind": "markdown", "hit": 1.0, "rr": 1.0, "ndcg": 1.0, "retrieved_tokens": 10.0}]},
+        operational={"query_latency_p95_ms": 10.0, "index_seconds": 1.0, "chunks": 4},
+    )
+    run = make_run(result)
+    ReportBuilder(run, k=5).print_overall()
+    out = capsys.readouterr().out
+    assert "coverage" in out
+    assert "75.0%" in out

@@ -25,6 +25,7 @@ def test_per_query_metric_keys_are_the_evaluator_keys():
         "context_diversity",
         "token_efficiency",
         "duplicate_context_ratio",
+        "context_completeness",
     }
 
 

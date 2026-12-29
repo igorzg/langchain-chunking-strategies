@@ -301,7 +301,7 @@ class ReportBuilder:
         points = ParetoFrontier.points(self.run, self.k)
         print(f"Report E — overall comparison (run {self.run.run_id}, k={self.k}):\n")
         header = (
-            f"  {'strategy':22} {'mrr':>6} {'tokens':>7} {'p95_ms':>8} "
+            f"  {'strategy':22} {'mrr':>6} {'coverage':>8} {'tokens':>7} {'p95_ms':>8} "
             f"{'index_s':>8} {'chunks':>7}"
         )
         print(header)
@@ -309,8 +309,10 @@ class ReportBuilder:
             point = points.get(result.strategy)
             if point is None:
                 continue
+            metrics = result.metrics.get(self.k) or result.metrics.get(str(self.k)) or {}
+            coverage = float(metrics.get("context_completeness", 0.0))
             print(
-                f"  {result.strategy:22} {point['mrr']:>6.3f} "
+                f"  {result.strategy:22} {point['mrr']:>6.3f} {coverage:>8.1%} "
                 f"{point['retrieved_tokens']:>7.0f} {point['query_latency_p95_ms']:>8.1f} "
                 f"{result.operational.get('index_seconds', 0.0):>8.2f} "
                 f"{int(result.operational.get('chunks', 0)):>7}"

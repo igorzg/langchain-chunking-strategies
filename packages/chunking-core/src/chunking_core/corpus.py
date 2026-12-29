@@ -14,6 +14,8 @@ from pathlib import Path
 
 from langchain_core.documents import Document
 
+from .parsers import ParserRegistry
+
 
 class Corpus:
     """Reads the shared demo corpus from data/corpus.
@@ -30,6 +32,8 @@ class Corpus:
         "records.json": "json",
         "support_notes.txt": "prose",
         "contract.txt": "longform",
+        "platform_faq.pdf": "pdf",
+        "retrieval_guide.pdf": "guide",
     }
     """Corpus files by name, mapped to the kind tag they carry.
 
@@ -91,10 +95,13 @@ class Corpus:
                 everything present.
 
         Returns:
-            One document per file, carrying ``source`` and ``kind`` metadata.
+            One document per file, carrying ``source``, ``kind`` and ``parser``
+            metadata. Binary formats (PDF) are read through
+            :class:`ParserRegistry`; text files are read as UTF-8.
         """
         directory = self.resolve_directory()
         wanted = {kind.lower() for kind in kinds} if kinds else None
+        registry = ParserRegistry.default()
 
         documents: list[Document] = []
         for filename, kind in self.FILES.items():
@@ -105,8 +112,12 @@ class Corpus:
                 continue
             documents.append(
                 Document(
-                    page_content=path.read_text(encoding="utf-8"),
-                    metadata={"source": filename, "kind": kind},
+                    page_content=registry.parse(path),
+                    metadata={
+                        "source": filename,
+                        "kind": kind,
+                        "parser": registry.parser_name(path),
+                    },
                 )
             )
         return documents

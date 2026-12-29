@@ -20,8 +20,8 @@ issue, the evidence (file and method), severity and what was done about it.
 | 13 | Chat retries without backoff | `chat.py::OllamaChat.complete` | Medium | Fixed — bounded exponential backoff (capped at 8 s) |
 | 14 | Run record lacked per-strategy params, document count, model digest, embedding time split | `provenance.py`, `benchmark/main.py` | Medium | Fixed |
 | 15 | No robustness breakdown or overall comparison report | (absent) | Medium | Fixed — `benchmark/report.py` (Reports D/E, Pareto, composite, cost, document-length + depth breakdown) |
-| 16 | No ablation studies | (absent) | Medium | Fixed — `benchmark/ablation.py` (chunk size, overlap, rerank, parent, late, embedding model, semantic threshold, separators, parent size) |
-| 17 | No context-quality metrics | (absent) | Medium | Fixed — `context_quality.py` (relevance, redundancy, diversity, token efficiency, duplicates) |
+| 16 | No ablation studies | (absent) | Medium | Fixed — `benchmark/ablation.py` (chunk size, overlap, rerank, parent, late, embedding model, semantic threshold, separators, parent size, semantic-vs-recursive) |
+| 17 | No context-quality metrics | (absent) | Medium | Fixed — `context_quality.py` (relevance, redundancy, diversity, token efficiency, duplicates, completeness) |
 | 18 | No checkpointing for long runs, no structured logging | (absent) | Medium | Fixed — `checkpoint.py`, `logging.py`, `--checkpoint` |
 | 19 | Settings were not validated | `config.py` | Low | Fixed — `Settings.validate()` |
 | 20 | `RunStore.list_ids()` treated any JSON in `data/runs/` as a run | `provenance.py::RunStore` | Low | Fixed — only run-id filenames are listed |
@@ -29,11 +29,8 @@ issue, the evidence (file and method), severity and what was done about it.
 ## Open items (deliberately not done)
 
 - Human-validated relevance grades (dataset grades are seeded) and human
-  validation of the LLM judge.
-- PDF document type / document-parser interface — the corpus has md, py, html,
-  json, txt; no PDF loader.
-- Hybrid retrieval (dense + sparse) — no hybrid retriever exists yet.
-- Parallel/batch ingestion, incremental indexing, caching, concurrent retrieval.
-- Repeated runs for run-to-run variance (bootstrap approximates it).
-- Integration tests against live providers inside pytest (live runs are via
-  `make test` / `make benchmark`).
+  validation of the LLM judge — the mechanism now exists (`annotation.py`,
+  `chunking-validate`, empty `data/annotations/human_labels.json`); the labels
+  themselves are owed by a human.
+- Concurrency (parallel embedding) exists opt-in (`ParallelEmbedder`, default
+  workers=1); raising workers needs a server that tolerates load.

@@ -111,6 +111,8 @@ class RetrievalMetrics:
         context_diversity: ``1 - context_redundancy``.
         token_efficiency: Mean share of retrieved tokens in relevant chunks.
         duplicate_context_ratio: Mean share of chunks duplicating an earlier chunk.
+        context_completeness: Mean share of expected-answer tokens present in the
+            retrieved context ("context coverage").
         queries: Number of cases scored.
         details: Per-query values of each metric, keyed by the per-query name
             (``hit``, ``recall``, ``precision``, ``rr``, ``ndcg``, ``ap``,
@@ -133,6 +135,7 @@ class RetrievalMetrics:
     context_diversity: float = 1.0
     token_efficiency: float = 0.0
     duplicate_context_ratio: float = 0.0
+    context_completeness: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         """Return the aggregate metrics as a plain dict (no per-query details)."""
@@ -151,6 +154,7 @@ class RetrievalMetrics:
             "context_diversity": self.context_diversity,
             "token_efficiency": self.token_efficiency,
             "duplicate_context_ratio": self.duplicate_context_ratio,
+            "context_completeness": self.context_completeness,
         }
 
 
@@ -363,6 +367,7 @@ class Evaluator:
                 question=case.question,
                 chunks=[doc.page_content for doc in top_docs],
                 targets=targets,
+                expected_answer=case.expected_answer,
             )
 
             per_query.append(
@@ -386,6 +391,7 @@ class Evaluator:
                     "context_diversity": quality.context_diversity,
                     "token_efficiency": quality.token_efficiency,
                     "duplicate_context_ratio": quality.duplicate_context_ratio,
+                    "context_completeness": quality.context_completeness,
                 }
             )
 
@@ -408,6 +414,7 @@ class Evaluator:
             context_diversity=mean("context_diversity"),
             token_efficiency=mean("token_efficiency"),
             duplicate_context_ratio=mean("duplicate_context_ratio"),
+            context_completeness=mean("context_completeness"),
             queries=len(per_query),
             details=per_query,
         )

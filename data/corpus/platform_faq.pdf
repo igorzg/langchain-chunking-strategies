@@ -1,0 +1,78 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 960 >>
+stream
+BT
+/F1 11 Tf
+72 720 Td
+14 TL
+(Acme Metrics Support SLA) Tj
+T*
+() Tj
+T*
+(1. Response Times) Tj
+T*
+(Critical incidents receive an initial response within one hour.) Tj
+T*
+(Standard support tickets receive a response within one business day.) Tj
+T*
+() Tj
+T*
+(2. Uptime Commitment) Tj
+T*
+(The platform targets 99.9 percent monthly uptime for the query API.) Tj
+T*
+(Planned maintenance windows are announced at least forty eight hours in advance.) Tj
+T*
+() Tj
+T*
+(3. Escalation) Tj
+T*
+(If an incident remains unresolved after four hours it is escalated to the on call engineer.) Tj
+T*
+(The escalation contact is the support lead.) Tj
+T*
+() Tj
+T*
+(4. Data Retention) Tj
+T*
+(Raw event data is retained for ninety days before aggregation.) Tj
+T*
+(Aggregated metrics are retained for two years.) Tj
+T*
+() Tj
+T*
+(5. Security) Tj
+T*
+(All customer data is encrypted at rest with AES-256.) Tj
+T*
+(Access to production systems requires multi factor authentication.) Tj
+T*
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000001252 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1322
+%%EOF

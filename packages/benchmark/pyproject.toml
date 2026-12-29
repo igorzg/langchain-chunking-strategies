@@ -22,6 +22,8 @@ chunking-compare = "benchmark.compare:CompareCli.main"
 chunking-rag-eval = "benchmark.rag:RagBenchmarkCli.main"
 chunking-report = "benchmark.report:ReportCli.main"
 chunking-ablation = "benchmark.ablation:AblationCli.main"
+chunking-validate = "benchmark.validate:ValidateCli.main"
+chunking-throughput = "benchmark.throughput:ThroughputCli.main"
 
 [tool.uv.sources]
 chunking-core = { workspace = true }

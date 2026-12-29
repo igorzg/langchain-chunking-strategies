@@ -42,8 +42,11 @@ help:
 	@echo "  make rag-eval-llm  end-to-end RAG eval with a real chat model as generator and judge"
 	@echo "  make report    robustness breakdown + overall comparison of the latest run"
 	@echo "  make ablation  controlled ablation studies (size, overlap, rerank, parent, late)"
+	@echo "  make validate  LLM judge vs human labels (data/annotations/human_labels.json)"
+	@echo "  make throughput  measure embedding throughput at several worker counts"
 	@echo "  make coverage  unit tests with a coverage report (fails under 80%)"
 	@echo "  make test-unit run the offline unit tests"
+	@echo "  make test-integration run the live Qdrant/Ollama integration tests"
 	@echo "  make late      run the late-chunking example only"
 	@echo "  make down      stop the services, keep their data"
 	@echo "  make clean     stop the services and wipe their volumes"
@@ -124,6 +127,10 @@ rag-eval-llm: up
 test-unit:
 	@$(UV) run pytest -q
 
+# Integration tests against live Qdrant and Ollama (skip when a service is down).
+test-integration:
+	@$(UV) run pytest -m integration -q
+
 # Unit tests with a coverage report; fails under 80%.
 coverage:
 	@$(UV) run pytest -q --cov=chunking_core --cov=benchmark --cov-fail-under=80
@@ -135,6 +142,14 @@ report:
 # Controlled ablation studies (live services required).
 ablation: up
 	@$(UV) run chunking-ablation
+
+# Measure embedding throughput at several worker counts (live Ollama).
+throughput: up
+	@$(UV) run chunking-throughput
+
+# Compare LLM judge verdicts with human labels (data/annotations/human_labels.json).
+validate:
+	@$(UV) run chunking-validate --rag-report data/runs/rag-llm.json --labels data/annotations/human_labels.json
 
 late:
 	@$(UV) run $(LATE)

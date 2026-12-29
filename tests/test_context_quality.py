@@ -80,4 +80,51 @@ def test_context_quality_to_dict_roundtrip_keys():
         "context_diversity",
         "token_efficiency",
         "duplicate_context_ratio",
+        "context_completeness",
     }
+
+
+def test_context_completeness_uses_expected_answer_tokens():
+    scorer = ContextQualityScorer()
+    quality = scorer.score(
+        question="When are invoices due?",
+        chunks=["Invoices are due fourteen days after issuance."],
+        targets=["due fourteen days after issuance"],
+        expected_answer="fourteen days after issuance",
+    )
+    # expected content tokens: fourteen, days, after, issuance -> all present
+    assert quality.context_completeness == pytest.approx(1.0)
+
+
+def test_context_completeness_partial_when_answer_tokens_missing():
+    scorer = ContextQualityScorer()
+    quality = scorer.score(
+        question="When are invoices due?",
+        chunks=["Invoices are due fourteen days after issuance."],
+        expected_answer="refund five business days",
+    )
+    # of the 4 expected content tokens only "days" appears
+    assert quality.context_completeness == pytest.approx(0.25)
+
+
+def test_context_completeness_falls_back_to_gold_targets():
+    scorer = ContextQualityScorer()
+    quality = scorer.score(
+        question="q",
+        chunks=["Invoices are due fourteen days after issuance."],
+        targets=["due fourteen days after issuance"],
+    )
+    # fallback: target tokens covered by the context
+    assert quality.context_completeness == pytest.approx(1.0)
+
+
+def test_context_completeness_zero_when_no_targets_and_no_answer():
+    quality = ContextQualityScorer().score(question="q", chunks=["alpha beta"])
+    assert quality.context_completeness == 0.0
+
+
+def test_empty_context_has_zero_completeness():
+    quality = ContextQualityScorer().score(
+        question="q", chunks=[], expected_answer="anything"
+    )
+    assert quality.context_completeness == 0.0

@@ -6,6 +6,14 @@ subclass, the seams it is built from, and the objects a run produces.
     from chunking_core import ChunkingStrategy
 """
 
+from .annotation import (
+    Agreement,
+    AnnotationStore,
+    JudgeAgreement,
+    LabelDrafts,
+    RelevanceApplier,
+    llm_verdicts_from_report,
+)
 from .bootstrap import Bootstrap, Interval
 from .chat import ChatModel, OllamaChat, ollama_model_digest
 from .checkpoint import RunCheckpoint
@@ -14,6 +22,7 @@ from .context_quality import ContextQuality, ContextQualityScorer
 from .corpus import Corpus
 from .embeddings import EmbeddingProvider, OllamaEmbeddingProvider
 from .evaluate import EvaluationCase, Evaluator, RelevantPassage, RetrievalMetrics
+from .hybrid import BM25Index, HybridRetriever
 from .logging import StructuredLogger, get_logger
 from .metadata import MetadataEnricher
 from .operational import (
@@ -23,6 +32,14 @@ from .operational import (
     TimedRetriever,
 )
 from .pipeline import RetrievalPipeline
+from .parsers import DocumentParser, ParserRegistry, PdfFileParser, TextFileParser
+from .performance import (
+    BatchWriter,
+    EmbeddingCache,
+    IncrementalIndexer,
+    LazyChunker,
+    ParallelEmbedder,
+)
 from .provenance import (
     CompatibilityGuard,
     DatasetInfo,
@@ -61,6 +78,19 @@ __all__ = [
     "AnswerGenerator",
     "AnswerJudge",
     "AnswerMetrics",
+    "BM25Index",
+    "HybridRetriever",
+    "BatchWriter",
+    "EmbeddingCache",
+    "IncrementalIndexer",
+    "LazyChunker",
+    "ParallelEmbedder",
+    "Agreement",
+    "AnnotationStore",
+    "JudgeAgreement",
+    "LabelDrafts",
+    "RelevanceApplier",
+    "llm_verdicts_from_report",
     "Bootstrap",
     "ChatModel",
     "ChunkingStrategy",
@@ -71,6 +101,10 @@ __all__ = [
     "ContextQualityScorer",
     "ContextChunk",
     "Corpus",
+    "TextFileParser",
+    "PdfFileParser",
+    "ParserRegistry",
+    "DocumentParser",
     "DatasetInfo",
     "DeterministicAnswerGenerator",
     "DeterministicAnswerJudge",

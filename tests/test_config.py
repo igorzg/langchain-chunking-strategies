@@ -99,20 +99,20 @@ def test_invalid_split_is_rejected():
         parser.parse(["--split", "validation"])
 
 
-def test_validate_rejects_bad_values():
+def test_pydantic_settings_reject_bad_values_at_construction():
     from chunking_core import Settings
 
-    for bad in (
-        Settings(mode="bogus"),
-        Settings(k=0),
-        Settings(show=-1),
-        Settings(chunk_size=0),
-        Settings(overlap=-1),
-        Settings(chunk_size=100, overlap=100),
-        Settings(split="validation"),
+    for kwargs in (
+        {"mode": "bogus"},
+        {"k": 0},
+        {"show": -1},
+        {"chunk_size": 0},
+        {"overlap": -1},
+        {"chunk_size": 100, "overlap": 100},
+        {"split": "validation"},
     ):
         with pytest.raises(ValueError):
-            bad.validate()
+            Settings(**kwargs)
 
 
 def test_validate_accepts_valid_settings():
@@ -120,3 +120,21 @@ def test_validate_accepts_valid_settings():
 
     Settings(chunk_size=800, overlap=120, k=5, split="test").validate()
     Settings().validate()
+
+
+def test_validate_catches_post_construction_mutation():
+    from chunking_core import Settings
+
+    settings = Settings(chunk_size=800, overlap=120)
+    settings.overlap = 900  # mutation is allowed; explicit validate catches it
+    with pytest.raises(ValueError):
+        settings.validate()
+
+
+def test_settings_is_a_pydantic_model():
+    from pydantic import BaseModel
+
+    from chunking_core import Settings
+
+    assert isinstance(Settings(), BaseModel)
+    assert set(Settings().model_dump()) >= {"mode", "chunk_size", "overlap", "k", "split"}

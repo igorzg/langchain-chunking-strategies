@@ -2,14 +2,14 @@
 
 ## Dataset
 
-`data/eval/queries.json` (schema `chunking-eval`, version `2.2.0`) holds 84
+`data/eval/queries.json` (schema `chunking-eval`, version `2.5.0`) holds 134
 queries over the six-file corpus. Each query carries:
 
 - `query_id`, `question`, `kind` (corpus document type), `document_type`
 - `difficulty` (easy/medium/hard), `category` (factual, multi-hop, tabular,
   negation, coreference, distributed, ambiguous, code, long-document,
   hierarchical, across-documents)
-- `split` — `train` (14), `dev` (34), `test` (36)
+- `split` — `train` (14), `dev` (45), `test` (75)
 - `relevant_passages` — each with `id`, `text`, `grade`; a query has one or
   more passages (multi-passage questions describe answers spread over chunks)
 - `relevant_passage_ids`, `source_document_ids`, `expected_answer`,
@@ -41,7 +41,8 @@ Retrieval (per query, at `k`):
 
 Context quality (lexical, deterministic): `context_relevance`,
 `context_redundancy` (mean pairwise Jaccard), `context_diversity`,
-`token_efficiency`, `duplicate_context_ratio`.
+`token_efficiency`, `duplicate_context_ratio`, `context_completeness`
+(share of expected-answer tokens present in the context, reported as context coverage).
 
 End-to-end answer metrics (lexical judge): `answer_correctness` (token F1),
 `answer_completeness`, `answer_relevance`, `faithfulness`, `groundedness`,
@@ -59,6 +60,29 @@ resamples, seed 42). Pairwise comparisons are paired by question and reported
 with a CI of the mean difference; a difference is marked when the CI excludes
 zero. With 11–20 questions the intervals are wide by design: treat a
 non-significant difference as "cannot tell", not "equal".
+
+## Human labels
+
+`chunking_core/annotation.py` holds the mechanism for human annotation: an
+`AnnotationStore` (grades 0–3, verdicts 0–5), a `RelevanceApplier` that writes
+human grades into the dataset, and `JudgeAgreement` (n, MAE, exact-match rate,
+Pearson r) comparing LLM verdicts with human ones. The labels file
+`data/annotations/human_labels.json` ships empty; `chunking-validate --write-draft
+<path>` can produce a `model-drafted` starting point for a reviewer (not shipped),
+but it is never accepted as human labels (the validator warns and calls it circular).
+
+## Repeated runs
+
+`chunking-benchmark --repeats N` repeats the whole benchmark N times with a fresh
+index per pass and reports mean ± std of the deterministic metrics at the primary `k`.
+Those metrics repeat exactly (std 0); run-to-run variance appears in timings and in
+stochastic LLM components. Each repeat is saved as its own run record (`-r0`, `-r1`, …).
+
+## Integration tests
+
+`make test-integration` runs the live-provider tests in `tests/integration/`
+(marker `integration`, excluded from the default offline run). They skip when Qdrant or
+Ollama is unreachable.
 
 ## Comparability
 

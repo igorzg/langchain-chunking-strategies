@@ -22,6 +22,8 @@ def test_files_map_covers_all_expected_kinds():
         "json",
         "prose",
         "longform",
+        "pdf",
+        "guide",
     }
 
 

@@ -46,7 +46,7 @@ TRACKED_PACKAGES: tuple[str, ...] = (
     "tokenizers",
 )
 
-_RUN_ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{8}$")
+_RUN_ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{8}(-r\d+)?$")
 
 METRIC_COLUMNS: tuple[str, ...] = (
     "queries",
@@ -334,23 +334,27 @@ class RunRecorder:
         self.runs_dir = Path(runs_dir)
 
     @staticmethod
-    def make_run_id(dataset: DatasetInfo, config: ExperimentConfig) -> str:
+    def make_run_id(
+        dataset: DatasetInfo, config: ExperimentConfig, suffix: str = ""
+    ) -> str:
         """Derive a deterministic run identifier.
 
         Args:
             dataset: Dataset fingerprint.
             config: Experiment configuration.
+            suffix: Optional disambiguator, e.g. ``"-r1"`` for the second of
+                several repeated runs. Empty for a single run.
 
         Returns:
-            ``<UTC timestamp>-<8-char hash>`` where the hash covers the dataset
-            fingerprint and the configuration, so two runs with identical
-            conditions share the same suffix.
+            ``<UTC timestamp>-<8-char hash><suffix>`` where the hash covers the
+            dataset fingerprint and the configuration, so two runs with
+            identical conditions share the same hash.
         """
         payload = json.dumps(
             {"dataset": dataset.sha256, "config": config.to_dict()}, sort_keys=True
         )
         digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:8]
-        return f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{digest}"
+        return f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{digest}{suffix}"
 
     def record(
         self,
@@ -362,6 +366,7 @@ class RunRecorder:
         duration_seconds: float = 0.0,
         warnings: list[str] | None = None,
         documents: int = 0,
+        suffix: str = "",
     ) -> ExperimentRun:
         """Assemble a run record (without writing it).
 
@@ -372,11 +377,13 @@ class RunRecorder:
             environment: Environment snapshot; captured when omitted.
             duration_seconds: Total wall time of the run, when known.
             warnings: Non-fatal warnings raised during the run.
+            documents: Number of corpus documents.
+            suffix: Optional run-id disambiguator (repeated runs).
         """
         env = environment or EnvironmentInfo.capture()
         now = _utc_now()
         return ExperimentRun(
-            run_id=self.make_run_id(dataset, config),
+            run_id=self.make_run_id(dataset, config, suffix),
             created_at=now,
             dataset=dataset,
             environment=env,

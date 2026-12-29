@@ -25,6 +25,7 @@ Environment variables (all optional):
 | `CHUNKING_CORPUS_DIR` | corpus directory override | repo `data/corpus` |
 | `CHUNKING_EVAL_FILE` | evaluation dataset override | repo `data/eval/queries.json` |
 | `CHUNKING_ALLOW_TOKENIZER_DOWNLOAD` | set `0` to forbid the HF tokenizer fetch | `1` |
+| `EMBED_TIMEOUT` | embedding request timeout, seconds | `120` |
 | `CHUNKING_LOG_LEVEL` | structured log level | `INFO` |
 
 `Settings.validate()` rejects invalid combinations (k < 1, overlap >= chunk
@@ -32,8 +33,8 @@ size, unknown split/mode) before any work starts.
 
 ## Reliability in long runs
 
-- Use `--checkpoint <file>` on `chunking-rag-eval`; finished strategies are
-  written atomically to the checkpoint and skipped on restart.
+- Use `--checkpoint <file>` on `chunking-rag-eval` or `chunking-benchmark`;
+  finished strategies are written to the checkpoint and skipped on restart.
 - `RunRecorder` writes the run JSON/CSV only after all strategies finish;
   a crash leaves no partial run file.
 - `Cleanup` drops the Qdrant collection after each strategy

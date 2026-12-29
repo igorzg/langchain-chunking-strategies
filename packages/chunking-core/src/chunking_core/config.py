@@ -14,8 +14,9 @@ Typical use inside a strategy::
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 MODES: tuple[str, ...] = ("chunk", "index", "retrieve", "all")
 """The ``--mode`` choices every example accepts.
@@ -31,9 +32,12 @@ _SHARED_KEYS = frozenset(
 )
 
 
-@dataclass
-class Settings:
-    """Parsed options for a single strategy run.
+class Settings(BaseModel):
+    """Validated options for a single strategy run.
+
+    A pydantic model: invalid values (bad mode, k < 1, overlap >= chunk_size,
+    unknown split) raise :class:`pydantic.ValidationError` (a ``ValueError``)
+    at construction time, before any work starts.
 
     Attributes:
         mode: Which stage to run. One of ``MODES``.
@@ -55,36 +59,23 @@ class Settings:
             destination name.
     """
 
-    mode: str = "chunk"
-    chunk_size: int | None = None
-    overlap: int | None = None
+    model_config = ConfigDict(validate_assignment=False)
+
+    mode: Literal["chunk", "index", "retrieve", "all"] = "chunk"
+    chunk_size: int | None = Field(default=None, gt=0)
+    overlap: int | None = Field(default=None, ge=0)
     kinds: list[str] | None = None
     corpus_dir: str | None = None
     collection: str | None = None
-    k: int = 5
-    split: str | None = None
-    show: int = 3
+    k: int = Field(default=5, ge=1)
+    split: Literal["train", "dev", "test"] | None = None
+    show: int = Field(default=3, ge=0)
     reset: bool = True
-    extras: dict[str, Any] = field(default_factory=dict)
+    extras: dict[str, Any] = Field(default_factory=dict)
 
-    def validate(self) -> None:
-        """Check the option values are consistent.
-
-        Raises:
-            ValueError: If a value is out of range or a combination is invalid.
-        """
-        if self.mode not in MODES:
-            raise ValueError(f"invalid mode: {self.mode!r}")
-        if self.k < 1:
-            raise ValueError(f"k must be >= 1, got {self.k}")
-        if self.show < 0:
-            raise ValueError(f"show must be >= 0, got {self.show}")
-        if self.split not in (None, "train", "dev", "test"):
-            raise ValueError(f"invalid split: {self.split!r}")
-        if self.chunk_size is not None and self.chunk_size <= 0:
-            raise ValueError(f"chunk_size must be > 0, got {self.chunk_size}")
-        if self.overlap is not None and self.overlap < 0:
-            raise ValueError(f"overlap must be >= 0, got {self.overlap}")
+    @model_validator(mode="after")
+    def _overlap_smaller_than_size(self) -> "Settings":
+        """Reject an overlap that is not smaller than the chunk size."""
         if (
             self.chunk_size is not None
             and self.overlap is not None
@@ -93,6 +84,18 @@ class Settings:
             raise ValueError(
                 f"overlap ({self.overlap}) must be smaller than chunk_size ({self.chunk_size})"
             )
+        return self
+
+    def validate(self) -> None:
+        """Re-validate the current field values.
+
+        Construction already validates; this exists for callers that mutate
+        fields afterwards and want an explicit check.
+
+        Raises:
+            pydantic.ValidationError: If a value is now invalid.
+        """
+        type(self).model_validate(self.model_dump())
 
 
 class SettingsParser:

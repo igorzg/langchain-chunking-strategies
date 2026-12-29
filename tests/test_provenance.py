@@ -292,3 +292,17 @@ def test_config_digest_and_run_documents_roundtrip(tmp_path):
     restored = ExperimentRun.from_dict(run.to_dict())
     assert restored.documents == 6
     assert restored.config.embedding_model_digest == "abc123"
+
+
+def test_run_id_suffix_and_store_accepts_it(tmp_path):
+    dataset = make_dataset(tmp_path)
+    recorder = RunRecorder(tmp_path / "runs")
+    first = recorder.record(dataset=dataset, config=make_config(), results=[make_result()], suffix="-r0")
+    second = recorder.record(dataset=dataset, config=make_config(), results=[make_result()], suffix="-r1")
+    assert first.run_id.endswith("-r0")
+    assert second.run_id.endswith("-r1")
+    recorder.save(first)
+    recorder.save(second)
+    ids = RunStore(tmp_path / "runs").list_ids()
+    assert first.run_id in ids and second.run_id in ids
+    assert RunStore(tmp_path / "runs").load(first.run_id).run_id == first.run_id

@@ -35,6 +35,7 @@ import argparse
 import importlib
 import os
 import time
+from dataclasses import dataclass
 
 from chunking_core import (
     Corpus,
@@ -46,6 +47,8 @@ from chunking_core import (
     OllamaEmbeddingProvider,
     OperationalMetrics,
     OperationalProfiler,
+    RetrievalMetrics,
+    RunCheckpoint,
     RunRecorder,
     Settings,
     Stopwatch,
@@ -78,6 +81,62 @@ PAIRWISE_KEYS = ("hit", "rr", "ndcg", "ap", "retrieved_tokens")
 DEFAULT_RUNS_DIR = "data/runs"
 
 
+@dataclass(frozen=True)
+class RepeatStat:
+    """Mean and standard deviation of one metric across repeated runs."""
+
+    mean: float
+    std: float
+
+
+class RunVariance:
+    """Summarises metric values across repeated benchmark runs.
+
+    The deterministic metrics (hit rate, MRR, ...) will be identical across
+    repeats on the same configuration; the variance shows up in timings and in
+    stochastic components such as LLM generation.
+    """
+
+    METRICS: tuple[str, ...] = ("hit_rate", "mrr", "ndcg", "retrieved_tokens")
+
+    @staticmethod
+    def stat(values: list[float]) -> RepeatStat:
+        """Mean and population standard deviation of ``values``."""
+        if not values:
+            return RepeatStat(0.0, 0.0)
+        mean = sum(values) / len(values)
+        if len(values) == 1:
+            return RepeatStat(mean, 0.0)
+        variance = sum((value - mean) ** 2 for value in values) / len(values)
+        return RepeatStat(mean, variance ** 0.5)
+
+    @classmethod
+    def summarize(cls, per_repeat_rows, k: int) -> dict[str, dict[str, RepeatStat]]:
+        """Aggregate each strategy's metrics at depth ``k`` across repeats.
+
+        Args:
+            per_repeat_rows: One row list per repeat, each row a
+                ``(display, metrics_by_k, note)`` tuple.
+            k: Retrieval depth to summarise.
+
+        Returns:
+            ``{strategy: {metric: RepeatStat}}``.
+        """
+        collected: dict[str, dict[str, list[float]]] = {}
+        for rows in per_repeat_rows:
+            for display, metrics_by_k, _note in rows:
+                if k not in metrics_by_k:
+                    continue
+                metrics = metrics_by_k[k]
+                bucket = collected.setdefault(display, {})
+                for name in cls.METRICS:
+                    bucket.setdefault(name, []).append(float(getattr(metrics, name)))
+        return {
+            display: {name: cls.stat(values) for name, values in bucket.items()}
+            for display, bucket in collected.items()
+        }
+
+
 class BenchmarkRunner:
     """Runs all eight strategies on one shared evaluation set."""
 
@@ -91,6 +150,8 @@ class BenchmarkRunner:
         resamples: int,
         save: bool = True,
         runs_dir: str = DEFAULT_RUNS_DIR,
+        repeats: int = 1,
+        checkpoint_path: str | None = None,
     ) -> None:
         self.kinds = kinds
         self.split = split
@@ -100,23 +161,52 @@ class BenchmarkRunner:
         self.resamples = resamples
         self.save = save
         self.runs_dir = runs_dir
+        self.repeats = max(1, int(repeats))
+        self.checkpoint = RunCheckpoint(checkpoint_path) if checkpoint_path else None
 
-    def run(self) -> ExperimentRun | None:
+    def run(self) -> list[ExperimentRun]:
         evaluator = Evaluator()
         cases = evaluator.load(kinds=self.kinds, split=self.split)
         bootstrap = Bootstrap(seed=self.seed, resamples=self.resamples)
         start = time.perf_counter()
         print(
             f"common benchmark: kinds={self.kinds}  split={self.split or 'all'}  "
-            f"ks={self.ks}  n={len(cases)}  resamples={self.resamples}  seed={self.seed}\n"
+            f"ks={self.ks}  n={len(cases)}  resamples={self.resamples}  seed={self.seed}"
+            f"  repeats={self.repeats}\n"
         )
 
+        saved: list[ExperimentRun] = []
+        per_repeat_rows: list[list[tuple[str, dict[int, object], str]]] = []
+        for repeat in range(self.repeats):
+            if self.repeats > 1:
+                print(f"--- repeat {repeat + 1}/{self.repeats} ---")
+            rows, saved_run = self._run_once(evaluator, cases, bootstrap, repeat)
+            per_repeat_rows.append(rows)
+            if saved_run is not None:
+                saved.append(saved_run)
+
+        if self.repeats > 1:
+            self._print_variance(per_repeat_rows)
+
+        return saved
+
+    def _run_once(self, evaluator, cases, bootstrap, repeat: int):
+        """Run one full pass of every strategy; print and save it."""
         rows: list[tuple[str, dict[int, object], str]] = []
         results: list[StrategyResult] = []
         operational_rows: list[tuple[str, OperationalMetrics]] = []
         profiler = OperationalProfiler()
 
         for module, class_name, display in STRATEGIES:
+            resumed = self._resume(display, profiler)
+            if resumed is not None:
+                result, metrics_by_k, operational = resumed
+                print(f"  resumed {display} from checkpoint")
+                rows.append((display, metrics_by_k, result.note))
+                operational_rows.append((display, operational))
+                results.append(result)
+                continue
+
             cls = getattr(importlib.import_module(module), class_name)
             strategy = cls(
                 Settings(
@@ -144,16 +234,16 @@ class BenchmarkRunner:
             strategy.cleanup_benchmark()
             rows.append((display, metrics_by_k, note))
             operational_rows.append((display, operational))
-            results.append(
-                StrategyResult(
-                    strategy=display,
-                    note=note,
-                    metrics={k: m.to_dict() for k, m in metrics_by_k.items()},
-                    details={k: m.details for k, m in metrics_by_k.items()},
-                    operational=operational.to_dict(),
-                    params=params,
-                )
+            result = StrategyResult(
+                strategy=display,
+                note=note,
+                metrics={k: m.to_dict() for k, m in metrics_by_k.items()},
+                details={k: m.details for k, m in metrics_by_k.items()},
+                operational=operational.to_dict(),
+                params=params,
             )
+            results.append(result)
+            self._record_strategy(display, result)
 
         self._print_headline(rows)
         self._print_table(rows, bootstrap)
@@ -161,10 +251,34 @@ class BenchmarkRunner:
         self._print_pairs(rows, bootstrap)
 
         warnings = [f"{display}: {note}" for display, _by_k, note in rows if note]
-        return self._record(
-            evaluator, results, len(cases), duration=time.perf_counter() - start,
-            warnings=warnings,
+        saved = self._record(
+            evaluator, results, len(cases), duration=0.0, warnings=warnings,
+            repeat=repeat if self.repeats > 1 else None,
         )
+        return rows, saved
+
+    def _record_strategy(self, display: str, result: StrategyResult) -> None:
+        """Persist one finished strategy to the checkpoint, when enabled."""
+        if self.checkpoint is not None:
+            self.checkpoint.record(display, result.to_dict())
+
+    def _resume(self, display: str, profiler: OperationalProfiler):
+        """Rebuild a finished strategy from the checkpoint, or return None.
+
+        Returns:
+            ``(StrategyResult, metrics_by_k, OperationalMetrics)`` when the
+            strategy is already recorded, else ``None``.
+        """
+        if self.checkpoint is None or not self.checkpoint.has(display):
+            return None
+        payload = self.checkpoint.get(display)
+        result = StrategyResult.from_dict(payload)
+        metrics_by_k: dict[int, RetrievalMetrics] = {}
+        for k, values in result.metrics.items():
+            details = result.details.get(k, result.details.get(str(k), []))
+            metrics_by_k[int(k)] = RetrievalMetrics(**values, details=details)
+        operational = OperationalMetrics.from_dict(result.operational)
+        return result, metrics_by_k, operational
 
     def _record(
         self,
@@ -173,6 +287,7 @@ class BenchmarkRunner:
         query_count: int,
         duration: float = 0.0,
         warnings: list[str] | None = None,
+        repeat: int | None = None,
     ) -> ExperimentRun | None:
         if not self.save:
             return None
@@ -192,6 +307,7 @@ class BenchmarkRunner:
         )
         dataset = DatasetInfo.from_file(evaluator.resolve_path(), query_count=query_count)
         recorder = RunRecorder(self.runs_dir)
+        suffix = f"-r{repeat}" if repeat is not None else ""
         run = recorder.record(
             dataset=dataset,
             config=config,
@@ -200,12 +316,33 @@ class BenchmarkRunner:
             duration_seconds=duration,
             documents=len(Corpus().load(kinds=self.kinds)),
             warnings=warnings,
+            suffix=suffix,
         )
         path = recorder.save(run)
         print(f"\nrun saved: {run.run_id}")
         print(f"  json: {path}")
         print(f"  csv : {path.with_suffix('.csv')}")
         return run
+
+    def _print_variance(self, per_repeat_rows) -> None:
+        """Print run-to-run variance across the repeats."""
+        print(
+            f"\nRun-to-run variance over {self.repeats} repeats at k={self.k} "
+            "(mean ± std):\n"
+        )
+        header = f"  {'strategy':22} " + " ".join(
+            f"{name:>16}" for name in RunVariance.METRICS
+        )
+        print(header)
+        summary = RunVariance.summarize(per_repeat_rows, self.k)
+        for display, stats in summary.items():
+            cells = " ".join(
+                f"{stats[name].mean:>8.3f} ±{stats[name].std:>6.3f}"
+                for name in RunVariance.METRICS
+            )
+            print(f"  {display:22} {cells}")
+        print()
+        print("  Deterministic metrics repeat exactly; timings and LLM components vary.")
 
     def _print_headline(self, rows: list[tuple[str, dict[int, object], str]]) -> None:
         if len(self.ks) < 2:
@@ -320,12 +457,23 @@ class BenchmarkCli:
         self._parser.add_argument("--resamples", type=int, default=2000, help="bootstrap resamples")
         self._parser.add_argument("--seed", type=int, default=42, help="bootstrap RNG seed")
         self._parser.add_argument(
+            "--repeats",
+            type=int,
+            default=1,
+            help="run the whole benchmark N times to report run-to-run variance",
+        )
+        self._parser.add_argument(
             "--runs-dir",
             default=DEFAULT_RUNS_DIR,
             help="directory the run record (json + csv) is written to",
         )
         self._parser.add_argument(
             "--no-save", action="store_true", help="print only; do not persist the run"
+        )
+        self._parser.add_argument(
+            "--checkpoint",
+            default=None,
+            help="resume/save checkpoint: finished strategies are skipped on resume",
         )
 
     @classmethod
@@ -344,4 +492,6 @@ class BenchmarkCli:
             resamples=args.resamples,
             save=not args.no_save,
             runs_dir=args.runs_dir,
+            repeats=args.repeats,
+            checkpoint_path=args.checkpoint,
         ).run()

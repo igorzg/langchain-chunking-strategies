@@ -8,11 +8,14 @@ strategy (`01-fixed-character` … `08-late-chunking`).
 
 ```
 data/corpus/          source documents (one per format)
-data/eval/            versioned evaluation dataset (84 queries, v2.2.0)
+data/eval/            versioned evaluation dataset (134 queries, v2.5.0)
 data/runs/            persisted experiment runs + RAG reports
 
 packages/chunking-core/src/chunking_core/
   corpus.py           Corpus            — loads documents, filters by kind
+  parsers.py          DocumentParser / ParserRegistry — text and PDF parsing
+  performance.py      EmbeddingCache, ParallelEmbedder, BatchWriter, IncrementalIndexer, LazyChunker
+  annotation.py       AnnotationStore, RelevanceApplier, JudgeAgreement
   config.py           Settings/Parser   — CLI surface, validation
   strategy.py         ChunkingStrategy  — abstract base (template method)
   metadata.py         MetadataEnricher  — chunk ids, offsets, hash, provenance
@@ -24,6 +27,7 @@ packages/chunking-core/src/chunking_core/
   vectorstore.py      VectorStore / QdrantStore (+ stats)
   pipeline.py         RetrievalPipeline — store + evaluator
   rerank.py           Reranker / LexicalReranker / RerankingRetriever
+  hybrid.py           BM25Index / HybridRetriever — dense + sparse RRF fusion
   sweep.py            TuningSweep       — chunk size × overlap on dev split
   operational.py      Stopwatch, TimedRetriever, OperationalProfiler
   provenance.py       ExperimentRun, RunRecorder, RunStore, CompatibilityGuard
@@ -36,6 +40,8 @@ packages/benchmark/src/benchmark/
   main.py             BenchmarkRunner / BenchmarkCli   (all 8 strategies, CIs)
   compare.py          CompareCli                        (diff two saved runs)
   report.py           ReportBuilder                     (Reports D and E)
+  validate.py         ValidateCli                       (LLM judge vs human labels)
+  throughput.py       ThroughputCli                     (embedding throughput by worker count)
   ablation.py         AblationRunner                    (controlled ablations)
   rag.py              RagBenchmarkRunner                (end-to-end RAG eval)
 ```

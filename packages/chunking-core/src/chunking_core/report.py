@@ -151,3 +151,4 @@ class ChunkReporter:
         print(f"context diversity : {metrics.context_diversity:.1%}")
         print(f"token efficiency  : {metrics.token_efficiency:.1%}")
         print(f"duplicate context : {metrics.duplicate_context_ratio:.1%}")
+        print(f"context coverage  : {metrics.context_completeness:.1%}")

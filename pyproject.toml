@@ -18,3 +18,9 @@ dev = [
     "pytest>=8.0",
     "pytest-cov>=5.0",
 ]
+[tool.pytest.ini_options]
+# Integration tests need live Qdrant and Ollama; keep the default run offline.
+addopts = "-m 'not integration'"
+markers = [
+    "integration: needs live Qdrant and Ollama services",
+]
