@@ -92,8 +92,9 @@ Measured results are in [`RESULTS.md`](RESULTS.md).
 `ProviderRegistry.create_chat` (`--provider`, default `CHAT_PROVIDER` or ollama).
 
 Run with `--generator model --judge llm --provider ollama --chat-model qwen2.5:3b` (`test`
-split, `k=5`, `n=11` per strategy, 88/88 verdicts parsed). The scores are in
-[`RESULTS.md`](RESULTS.md); **how far to trust them**:
+split, `k=5`, `n=11` per strategy, 88/88 verdicts parsed on the earlier 11-question
+`markdown+html` split — dataset v2.0.0; not yet repeated on the current 21-question
+split). The scores are in [`RESULTS.md`](RESULTS.md); **how far to trust them**:
 
 - **Not validated against human judgments** — no human-labelled answers exist in this
   repository. As a consistency check, the LLM mean correlates with the lexical

@@ -206,6 +206,9 @@ discriminating columns are `answer_correctness` (structure-aware leads at 54.4%)
 
 ## End-to-end RAG: LLM-as-judge (qwen2.5:3b)
 
+Measured on the earlier 11-question `markdown+html` test split (dataset v2.0.0) — it has
+not been repeated on the current 21-question split because the local 3B judge takes
+several minutes per strategy.
 `--generator model --judge llm --provider ollama --chat-model qwen2.5:3b`, `test` split,
 `k=5`, `n=11` per strategy, 88/88 verdicts parsed. 0–5 scale.
 
