@@ -6,6 +6,7 @@ subclass, the seams it is built from, and the objects a run produces.
     from chunking_core import ChunkingStrategy
 """
 
+from .bootstrap import Bootstrap, Interval
 from .config import Settings, SettingsParser
 from .corpus import Corpus
 from .embeddings import EmbeddingProvider, OllamaEmbeddingProvider
@@ -18,6 +19,7 @@ from .tokenize import TokenCounter
 from .vectorstore import QdrantStore, VectorStore
 
 __all__ = [
+    "Bootstrap",
     "ChunkingStrategy",
     "ChunkReporter",
     "ChunkStats",
@@ -25,6 +27,7 @@ __all__ = [
     "EmbeddingProvider",
     "EvaluationCase",
     "Evaluator",
+    "Interval",
     "OllamaEmbeddingProvider",
     "QdrantStore",
     "RetrievalMetrics",

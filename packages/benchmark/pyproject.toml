@@ -1,15 +1,19 @@
 [project]
 name = "chunking-benchmark"
 version = "0.1.0"
-description = "Common retrieval benchmark: identical questions for comparable strategies"
+description = "Common retrieval benchmark: all strategies on identical questions"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
     "chunking-core",
     "strategy-01-fixed-character",
     "strategy-02-recursive",
+    "strategy-03-structured",
     "strategy-04-token-based",
+    "strategy-05-structure-aware",
     "strategy-06-semantic",
+    "strategy-07-parent-document",
+    "strategy-08-late-chunking",
 ]
 
 [project.scripts]
@@ -19,8 +23,12 @@ chunking-benchmark = "benchmark.main:BenchmarkCli.main"
 chunking-core = { workspace = true }
 strategy-01-fixed-character = { workspace = true }
 strategy-02-recursive = { workspace = true }
+strategy-03-structured = { workspace = true }
 strategy-04-token-based = { workspace = true }
+strategy-05-structure-aware = { workspace = true }
 strategy-06-semantic = { workspace = true }
+strategy-07-parent-document = { workspace = true }
+strategy-08-late-chunking = { workspace = true }
 
 [build-system]
 requires = ["uv_build>=0.8,<1.0"]

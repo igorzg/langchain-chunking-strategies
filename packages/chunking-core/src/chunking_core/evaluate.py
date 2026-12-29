@@ -80,7 +80,10 @@ class RetrievalMetrics:
         retrieved_tokens: Average number of tokens returned per query, a proxy
             for the context budget spent.
         queries: Number of cases scored.
-        details: Per-query outcome, for debugging a low score.
+        details: Per-query outcomes. Each entry also carries the per-query
+            value of every metric under its key (``hit``, ``rr``, ``ndcg``,
+            ``context_precision``, ``passage_recall``, ``retrieved_tokens``),
+            which ``bootstrap.py`` uses to build confidence intervals.
     """
 
     hit_rate: float
@@ -96,15 +99,20 @@ class RetrievalMetrics:
 class Evaluator:
     """Scores a retriever against the evaluation cases."""
 
-    def __init__(self, path: str | Path | None = None) -> None:
+    def __init__(
+        self, path: str | Path | None = None, token_counter: TokenCounter | None = None
+    ) -> None:
         """Initialise the evaluator.
 
         Args:
             path: Explicit path to the cases file. When omitted, discovery
                 applies at ``resolve_path`` time.
+            token_counter: Counter used for the retrieved-token metric. Defaults
+                to the embedding model's tokenizer; inject a deterministic one
+                in tests so token counts do not depend on model downloads.
         """
         self._path = path
-        self._counter = TokenCounter()
+        self._counter = token_counter or TokenCounter()
 
     @property
     def tokenizer_name(self) -> str:
@@ -202,6 +210,11 @@ class Evaluator:
         first relevant rank drives MRR; the full relevant set drives NDCG and
         context precision; the distinct passages found drive recall.
 
+        Every metric is a mean over queries, so the per-query value is stored
+        in ``details`` under the metric's key. ``bootstrap.py`` consumes those
+        per-query values to produce confidence intervals without re-running
+        retrieval.
+
         Args:
             retriever: Retriever to score. Its ``invoke`` is called once per case.
             cases: Cases to run.
@@ -211,13 +224,7 @@ class Evaluator:
             The aggregate metrics. An empty case list yields zeros rather than
             dividing by zero.
         """
-        hits = 0
-        reciprocal_rank = 0.0
-        ndcg_total = 0.0
-        context_precision = 0.0
-        passage_recall = 0.0
-        retrieved_tokens = 0.0
-        details: list[dict[str, Any]] = []
+        per_query: list[dict[str, Any]] = []
 
         for case in cases:
             targets = [self.normalize(passage) for passage in case.passages]
@@ -230,52 +237,53 @@ class Evaluator:
                 if any(target in norm for target in targets)
             ]
 
-            # Evidence hit rate and MRR.
-            hit = bool(relevant_ranks)
-            hits += int(hit)
-            if hit:
-                reciprocal_rank += 1 / relevant_ranks[0]
+            hit = 1.0 if relevant_ranks else 0.0
+            rr = 1.0 / relevant_ranks[0] if relevant_ranks else 0.0
 
-            # NDCG@k: binary per-chunk relevance, idealised against the number
-            # of distinct evidence passages (an upper bound on relevant chunks).
             dcg = sum(1.0 / math.log2(rank + 1) for rank in relevant_ranks)
             ideal = min(k, len(targets))
             idcg = sum(1.0 / math.log2(i + 1) for i in range(1, ideal + 1))
-            ndcg_total += (dcg / idcg) if idcg else 0.0
+            ndcg = (dcg / idcg) if idcg else 0.0
 
-            # Context precision: how many of the k chunks are relevant.
-            context_precision += len(relevant_ranks) / k
+            precision = len(relevant_ranks) / k
 
-            # Passage recall: how many distinct passages were found.
             found_passages = {
                 passage
                 for passage, target in zip(case.passages, targets)
                 if any(target in norm for norm in found_norm)
             }
-            passage_recall += len(found_passages) / len(targets)
+            recall = len(found_passages) / len(targets)
 
-            retrieved_tokens += sum(self._counter.count(doc.page_content) for doc in found)
+            tokens = sum(self._counter.count(doc.page_content) for doc in found)
 
-            details.append(
+            per_query.append(
                 {
                     "question": case.question,
                     "kind": case.kind,
                     "type": case.type,
                     "split": case.split,
                     "relevant_ranks": relevant_ranks,
-                    "passages_found": len(found_passages),
-                    "passages_total": len(targets),
+                    "hit": hit,
+                    "rr": rr,
+                    "ndcg": ndcg,
+                    "context_precision": precision,
+                    "passage_recall": recall,
+                    "retrieved_tokens": tokens,
                 }
             )
 
-        total = len(cases) or 1
+        total = len(per_query) or 1
+
+        def mean(key: str) -> float:
+            return sum(item[key] for item in per_query) / total
+
         return RetrievalMetrics(
-            hit_rate=hits / total,
-            mrr=reciprocal_rank / total,
-            ndcg=ndcg_total / total,
-            context_precision=context_precision / total,
-            passage_recall=passage_recall / total,
-            retrieved_tokens=retrieved_tokens / total,
-            queries=len(cases),
-            details=details,
+            hit_rate=mean("hit"),
+            mrr=mean("rr"),
+            ndcg=mean("ndcg"),
+            context_precision=mean("context_precision"),
+            passage_recall=mean("passage_recall"),
+            retrieved_tokens=mean("retrieved_tokens"),
+            queries=len(per_query),
+            details=per_query,
         )

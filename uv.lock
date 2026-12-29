@@ -423,8 +423,12 @@ dependencies = [
     { name = "chunking-core" },
     { name = "strategy-01-fixed-character" },
     { name = "strategy-02-recursive" },
+    { name = "strategy-03-structured" },
     { name = "strategy-04-token-based" },
+    { name = "strategy-05-structure-aware" },
     { name = "strategy-06-semantic" },
+    { name = "strategy-07-parent-document" },
+    { name = "strategy-08-late-chunking" },
 ]
 
 [package.metadata]
@@ -432,8 +436,12 @@ requires-dist = [
     { name = "chunking-core", editable = "packages/chunking-core" },
     { name = "strategy-01-fixed-character", editable = "packages/01-fixed-character" },
     { name = "strategy-02-recursive", editable = "packages/02-recursive" },
+    { name = "strategy-03-structured", editable = "packages/03-structured" },
     { name = "strategy-04-token-based", editable = "packages/04-token-based" },
+    { name = "strategy-05-structure-aware", editable = "packages/05-structure-aware" },
     { name = "strategy-06-semantic", editable = "packages/06-semantic" },
+    { name = "strategy-07-parent-document", editable = "packages/07-parent-document" },
+    { name = "strategy-08-late-chunking", editable = "packages/08-late-chunking" },
 ]
 
 [[package]]

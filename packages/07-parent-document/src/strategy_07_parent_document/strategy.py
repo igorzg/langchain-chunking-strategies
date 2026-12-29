@@ -81,6 +81,36 @@ class ParentDocumentStrategy(ChunkingStrategy):
         )
         return child.split_documents(documents)
 
+    def benchmark_retriever(self, k: int):
+        """Build the parent-document retriever for the common benchmark.
+
+        Overrides the base class because indexing goes through
+        ``ParentDocumentRetriever`` (children embedded, parents returned)
+        rather than a plain vector store.
+
+        Args:
+            k: Unused here; the retriever returns parents at whatever size the
+                child search matched, and the benchmark truncates to ``k``.
+
+        Returns:
+            A ``(retriever, note)`` tuple flagging the returned-unit caveat.
+        """
+        documents = self.corpus.load(kinds=self.settings.kinds)
+        pipeline = self.build_pipeline()
+        parent_size = self.settings.extras.get("parent_chunk_size", 2000)
+        retriever = ParentDocumentRetriever(
+            vectorstore=pipeline.store.vector_store,
+            docstore=InMemoryStore(),
+            child_splitter=Splitter(
+                chunk_size=self.settings.chunk_size,
+                chunk_overlap=self.settings.overlap,
+            ),
+            parent_splitter=Splitter(chunk_size=parent_size, chunk_overlap=0),
+        )
+        retriever.add_documents(documents)
+        self._benchmark_store = pipeline.store
+        return retriever, "returns parent chunks (children deduplicated)"
+
     def run(self) -> None:
         """Run the parent-document flow.
 

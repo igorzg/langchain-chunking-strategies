@@ -37,6 +37,7 @@ help:
 	@echo "  make chunk     run every strategy in chunk-only mode (no services needed)"
 	@echo "  make sweep     run the chunk-size / overlap tuning sweep (dev split)"
 	@echo "  make benchmark compare strategies on identical questions (test split)"
+	@echo "  make test-unit run the offline unit tests"
 	@echo "  make late      run the late-chunking example only"
 	@echo "  make down      stop the services, keep their data"
 	@echo "  make clean     stop the services and wipe their volumes"
@@ -97,6 +98,10 @@ sweep: up
 # Compare strategies on identical questions (held-out test split by default).
 benchmark: up
 	@$(UV) run chunking-benchmark
+
+# Offline unit tests: metric math and bootstrap intervals, no services needed.
+test-unit:
+	@$(UV) run pytest -q
 
 late:
 	@$(UV) run $(LATE)

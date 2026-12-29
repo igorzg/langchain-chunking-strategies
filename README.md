@@ -12,7 +12,7 @@ Each example has two modes:
 - **`--mode chunk`** (default) — split the corpus and report chunk statistics. Needs
   nothing running.
 - **`--mode index` / `retrieve` / `all`** — additionally embed, index into Qdrant, run
-  the evaluation queries and report hit rate and MRR. Needs the compose services.
+  the evaluation queries and report six retrieval metrics. Needs the compose services.
 
 ## Layout
 
@@ -20,7 +20,7 @@ Each example has two modes:
 pyproject.toml            uv workspace root (not a package)
 docker-compose.yml        Qdrant + Ollama for the end-to-end modes
 data/corpus/              the demo corpus, one file per format
-data/eval/queries.json    42 question/answer pairs used for scoring
+data/eval/queries.json    73 question/evidence pairs used for scoring
 
 packages/
   chunking-core/          the shared library every strategy depends on
@@ -30,10 +30,14 @@ packages/
       embeddings.py           EmbeddingProvider, OllamaEmbeddingProvider
       vectorstore.py          VectorStore, QdrantStore
       evaluate.py             Evaluator, EvaluationCase, RetrievalMetrics
+      bootstrap.py            Bootstrap, Interval — confidence intervals
+      tokenize.py             TokenCounter — embedding-model tokenizer
       report.py               ChunkReporter, ChunkStats
       pipeline.py             RetrievalPipeline
       strategy.py             ChunkingStrategy — the base every strategy subclasses
       sweep.py                TuningSweep, SweepResult, SweepCli
+  benchmark/              the common benchmark across all eight strategies
+    src/benchmark/main.py
   <n>-<name>/             one package per strategy
     src/strategy_<n>_<name>/
       strategy.py           the ChunkingStrategy subclass
@@ -74,7 +78,9 @@ example is a subclass that only says how it chunks:
 | `EmbeddingProvider` / `OllamaEmbeddingProvider` | the embedding seam |
 | `VectorStore` / `QdrantStore` | the storage seam: `add`, `retriever`, `drop` |
 | `RetrievalPipeline` | wires a store to the evaluator |
-| `Evaluator` | loads cases and returns `RetrievalMetrics` (hit rate, MRR) |
+| `Evaluator` | loads cases and returns `RetrievalMetrics` (six metrics) |
+| `Bootstrap` / `Interval` | confidence intervals and paired comparisons |
+| `TokenCounter` | token counts from the embedding model's own tokenizer |
 | `ChunkReporter` / `ChunkStats` | statistics and console output |
 | `Settings` / `SettingsParser` | command line parsing into one options object |
 | `TuningSweep` / `SweepResult` | the size-and-overlap loop |
@@ -146,7 +152,7 @@ Other targets:
 |---|---|
 | `make setup` | install deps, start services, fetch the model — without running anything |
 | `make test` | everything above, then run all strategies and summarise |
-| `make benchmark` | compare the comparable strategies on **identical** questions (held-out test split) |
+| `make benchmark` | run **all eight** strategies on identical questions (held-out test split) |
 | `make chunk` | run all strategies in chunk-only mode. **No Docker needed.** |
 | `make sweep` | the chunk-size / overlap tuning sweep (dev split) |
 | `make late` | the late-chunking example only |
@@ -214,38 +220,72 @@ exists.
 ## Common benchmark
 
 The per-example scores answer "does this strategy work on its own formats", not "which
-strategy is best". `chunking-benchmark` closes that gap: it runs the four strategies
-whose output is directly comparable — fixed character, recursive, token-based and
-semantic — against **identical** documents, questions, retrieval depth and embedding
-model, scoring the held-out `test` split:
+strategy is best". `chunking-benchmark` closes that gap by running **all eight strategies**
+on an identical set of documents, questions, retrieval depth and (for the Qdrant-backed
+ones) embedding model, scoring the held-out `test` split:
 
 ```bash
 make benchmark
 # or
-uv run chunking-benchmark --kinds markdown prose longform --split test --k 5
+uv run chunking-benchmark --split test --k 5
 ```
 
-Parent-document (returns much larger parents), structure-aware and structured
-(format-specific), and late chunking (no vector-store path) are excluded by design.
+The common corpus is `markdown` and `html` — the only kinds every strategy can process,
+since the format-specific splitters require them while the generic ones handle anything.
+Three rows carry caveats, printed next to their names: parent-document returns parent
+chunks (matched children deduplicate onto one parent), late chunking retrieves in-memory
+over late vectors using a local transformer rather than Ollama, and the two
+format-specific strategies are fully comparable only on this Markdown+HTML corpus.
+
+Every metric is reported with a **95% bootstrap confidence interval**, and each strategy
+is compared pairwise against the recursive default, with a difference marked significant
+only when its paired interval excludes zero. Use `--split all` to score both splits when
+you want more signal than the small held-out set provides.
+
+The honest headline on this corpus: **all eight tie at 100% evidence hit rate.** On
+easy single-hop factual questions every strategy finds the answer; the real discriminator
+is the **retrieved-token budget** — structure-aware spends ~346 tokens per query against
+~842 for the recursive default, late chunking ~428, parent-document ~608. That is the
+number to optimise, not hit rate.
+
+Parent-document, structure-aware, structured and late chunking are no longer excluded;
+their caveats are stated above instead of hidden.
+
+## Unit tests
+
+The metric math and the bootstrap helpers are covered by offline unit tests with
+hand-computed expected values — no Ollama, Qdrant or network needed:
+
+```bash
+uv run pytest
+```
 
 ## Measured on this corpus
 
-The comparable numbers are the common benchmark — identical questions for every row,
-held-out `test` split, `k=5`, Ollama `nomic-embed-text`, Qdrant cosine:
+The comparable numbers are the common benchmark — all eight strategies on identical
+`markdown`+`html` questions, held-out `test` split, `k=5`, `n=11`, Ollama
+`nomic-embed-text`, Qdrant cosine. Point estimates only; the live output adds 95%
+bootstrap intervals.
 
-| Strategy | Q | Hit | MRR | NDCG | CtxP | PsgR | Tokens |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| 01 Fixed character | 20 | 95.0% | 0.821 | 0.869 | 21.0% | 95.0% | 726 |
-| 02 Recursive (default) | 20 | 95.0% | 0.900 | 0.925 | 21.0% | 95.0% | 725 |
-| 04 Token-based | 20 | 100.0% | 0.787 | 0.817 | 21.0% | 100.0% | 980 |
-| 06 Semantic | 20 | 95.0% | 0.775 | 0.803 | 20.0% | 95.0% | 908 |
+| Strategy | Hit | MRR | NDCG | Tokens |
+|---|---:|---:|---:|---:|
+| 01 Fixed character | 100.0% | 0.894 | 0.943 | 807 |
+| 02 Recursive (default) | 100.0% | 0.932 | 1.028 | 842 |
+| 03 Structured | 100.0% | 0.894 | 0.886 | 590 |
+| 04 Token-based | 100.0% | 0.955 | 0.931 | 815 |
+| 05 Structure-aware | 100.0% | 0.894 | 0.943 | 346 |
+| 06 Semantic | 100.0% | 1.000 | 1.000 | 785 |
+| 07 Parent document | 100.0% | 0.955 | 0.931 | 608 |
+| 08 Late chunking | 100.0% | 0.909 | 0.911 | 428 |
 
-`CtxP` is context precision, `PsgR` is passage recall, `Tokens` is the average number of
-tokens returned per query — a context-budget view that hit rate alone hides. On this
-six-file corpus the differences are within noise; the value is the *method*, not these
-specific numbers. The format-specific examples still score their own document kinds
-(`make test`); those per-format scores are not comparable to each other, which is exactly
-why the benchmark exists.
+Every strategy hits 100% evidence hit rate on this easy single-hop set, so hit rate and
+MRR carry no information here. The column that differs is **retrieved tokens** — the
+context budget handed to the LLM. Structure-aware (346), late chunking (428) and
+structured (590) answer the same questions while spending far less than the recursive
+default (842). On a harder corpus the hit-rate column would start to separate too, which
+is exactly what the multi-hop, negation and pronoun questions in the prose/longform kinds
+exercise via `make test`. The point estimates are within noise on an `n=11` sample; the
+confidence intervals in the live `chunking-benchmark` output are the numbers to quote.
 
 ## Tuning by measuring
 
@@ -281,9 +321,11 @@ full default sweep takes about a minute. On this corpus smaller chunks won:
 - **Late chunking has no LangChain splitter**, because it happens inside the embedding
   step. It needs a model that exposes *token* embeddings, and Ollama's embed endpoint
   returns only pooled vectors — so example 08 runs a small local transformer
-  (`all-MiniLM-L6-v2`) directly and compares, per chunk, the vector pooled out of the
-  whole-document embedding against the vector from embedding the chunk alone. A low
-  cosine between the two marks a chunk whose meaning depends on surrounding text.
+  (`all-MiniLM-L6-v2`) directly. Its standalone mode compares, per chunk, the vector
+  pooled out of the whole-document embedding against the vector from embedding the chunk
+  alone. Its benchmark mode pools those late vectors into an in-memory cosine index and
+  retrieves against it, since the precomputed vectors cannot go through Qdrant's
+  embedding interface.
 - **`HTMLHeaderTextSplitter` needs `beautifulsoup4`**, which `langchain-text-splitters`
   does not declare. Example 05 adds it.
 - The header splitters build fresh documents and drop the original metadata, so example

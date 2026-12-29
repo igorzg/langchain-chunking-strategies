@@ -168,6 +168,91 @@ class LateChunkingStrategy(ChunkingStrategy):
             cursor = index + len(chunk.page_content)
         return spans
 
+    def _late_vectors(self, model, tokenizer, documents: list[Document]):
+        """Compute one late chunk vector per chunk across all documents.
+
+        Late chunking pools the token embeddings of the *whole* document over
+        each chunk's character span, so every chunk vector carries document
+        context. The vectors are unit-normalised for cosine ranking.
+
+        Args:
+            model: The transformer model.
+            tokenizer: Its matching tokenizer.
+            documents: Corpus documents to encode.
+
+        Returns:
+            A ``(chunks, matrix)`` tuple where ``matrix`` is ``(n, dim)`` and
+            each row is the unit-norm late vector for the corresponding chunk.
+        """
+        splitter = RecursiveCharacterTextSplitter(
+            chunk_size=self.settings.chunk_size,
+            chunk_overlap=self.settings.overlap,
+            separators=self.SEPARATORS,
+            keep_separator="end",
+        )
+        chunks: list[Document] = []
+        vectors: list[np.ndarray] = []
+        for doc in documents:
+            text = doc.page_content
+            doc_chunks = splitter.split_documents([doc])
+            spans = self.locate_spans(text, doc_chunks)
+            offsets, doc_vectors = self.encode_with_offsets(model, tokenizer, text)
+            for chunk, (start, end) in zip(doc_chunks, spans):
+                if start < 0:
+                    continue
+                mask = (offsets[:, 1] > start) & (offsets[:, 0] < end)
+                if not mask.any():
+                    continue
+                chunks.append(chunk)
+                vectors.append(self.mean_pool(doc_vectors[mask]))
+
+        matrix = np.array(vectors) if vectors else np.empty((0, 0))
+        if matrix.size:
+            norms = np.linalg.norm(matrix, axis=1, keepdims=True)
+            norms[norms == 0] = 1.0
+            matrix = matrix / norms
+        return chunks, matrix
+
+    def _encode_query(self, model, tokenizer, query: str) -> np.ndarray:
+        """Mean-pool a query and unit-normalise it, matching the chunk vectors."""
+        encoded = tokenizer(query, return_tensors="pt", truncation=False)
+        with torch.no_grad():
+            outputs = model(**encoded)
+        vector = outputs.last_hidden_state[0].numpy().mean(axis=0)
+        norm = np.linalg.norm(vector)
+        return vector / norm if norm else vector
+
+    def benchmark_retriever(self, k: int):
+        """Build an in-memory late-chunking retriever for the common benchmark.
+
+        Late chunking cannot go through Qdrant's embedding interface because
+        the vectors are precomputed from a whole-document pass rather than from
+        a ``embed_documents`` call, so retrieval is an in-memory cosine search
+        over the late vectors. Queries are embedded normally; chunks are scored
+        against their contextualised vectors.
+
+        Args:
+            k: How many chunks to return per query.
+
+        Returns:
+            A ``(retriever, note)`` tuple flagging the in-memory index and the
+            different embedding model.
+        """
+        documents = self.corpus.load(kinds=self.settings.kinds)
+        if not documents:
+            return _EmptyRetriever(), "no documents for the selected kinds"
+
+        tokenizer = AutoTokenizer.from_pretrained(MODEL)
+        model = AutoModel.from_pretrained(MODEL)
+        model.eval()
+        chunks, matrix = self._late_vectors(model, tokenizer, documents)
+        if not chunks:
+            return _EmptyRetriever(), "no chunks produced"
+
+        return _LateRetriever(chunks, matrix, model, tokenizer, k), (
+            "in-memory late vectors (all-MiniLM-L6-v2, not nomic)"
+        )
+
     def run(self) -> None:
         """Compare late and standard chunk vectors for every document.
 
@@ -223,3 +308,42 @@ class LateChunkingStrategy(ChunkingStrategy):
                 )
                 print("Chunks scoring low are the ones whose meaning depends on surrounding text,")
                 print("which is exactly what late chunking preserves and normal chunking drops.")
+
+
+class _LateRetriever:
+    """Cosine retrieval over precomputed late chunk vectors.
+
+    The chunk vectors are computed once from a whole-document pass; a query is
+    encoded with the same model and ranked by cosine similarity. The index is
+    a plain matrix, which is fine for a corpus this small.
+    """
+
+    def __init__(self, chunks: list[Document], matrix: np.ndarray, model, tokenizer, k: int) -> None:
+        self._chunks = chunks
+        self._matrix = matrix
+        self._model = model
+        self._tokenizer = tokenizer
+        self._k = k
+
+    def _encode_query(self, query: str) -> np.ndarray:
+        encoded = self._tokenizer(query, return_tensors="pt", truncation=False)
+        with torch.no_grad():
+            outputs = self._model(**encoded)
+        vector = outputs.last_hidden_state[0].numpy().mean(axis=0)
+        norm = np.linalg.norm(vector)
+        return vector / norm if norm else vector
+
+    def invoke(self, query: str) -> list[Document]:
+        if not self._chunks:
+            return []
+        q = self._encode_query(query)
+        scores = self._matrix @ q
+        order = np.argsort(-scores)[: self._k]
+        return [self._chunks[int(i)] for i in order]
+
+
+class _EmptyRetriever:
+    """Returns nothing, used when a strategy produced no chunks."""
+
+    def invoke(self, query: str) -> list[Document]:
+        return []

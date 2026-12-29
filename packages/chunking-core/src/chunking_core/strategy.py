@@ -222,6 +222,35 @@ class ChunkingStrategy(ABC):
             return
         self.reporter.print_metrics(self.name, len(chunks), metrics, self.settings.k)
 
+    def benchmark_retriever(self, k: int):
+        """Build the retriever used by the common benchmark.
+
+        The default path indexes this strategy's chunks into Qdrant and returns
+        a similarity retriever. Strategies whose retrieval differs override
+        this: parent-document returns larger parents, late chunking returns an
+        in-memory retriever over precomputed late vectors. Call
+        :meth:`cleanup_benchmark` afterwards to release the store.
+
+        Args:
+            k: How many results each query returns.
+
+        Returns:
+            A ``(retriever, note)`` tuple. ``note`` is an empty string for the
+            default path, or a short caveat the benchmark table prints.
+        """
+        chunks = self.chunk()
+        pipeline = self.build_pipeline()
+        pipeline.index(chunks)
+        self._benchmark_store = pipeline.store
+        return pipeline.store.retriever(k), ""
+
+    def cleanup_benchmark(self) -> None:
+        """Release the store created by :meth:`benchmark_retriever`."""
+        store = getattr(self, "_benchmark_store", None)
+        if store is not None:
+            store.drop()
+            self._benchmark_store = None
+
     def run(self) -> None:
         """Run the full flow: chunk, report, then index and score if asked.
 
