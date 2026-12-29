@@ -1,6 +1,7 @@
 [project]
 name = "strategy-07-parent-document"
 version = "0.1.0"
+license = "MIT"
 description = "Parent document retrieval: search children, return parents"
 requires-python = ">=3.11"
 dependencies = [

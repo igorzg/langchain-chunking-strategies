@@ -1,6 +1,7 @@
 [project]
 name = "chunking-core"
 version = "0.1.0"
+license = "MIT"
 description = "Shared corpus, embeddings, Qdrant wiring, evaluation and reporting for the chunking examples"
 requires-python = ">=3.11"
 dependencies = [

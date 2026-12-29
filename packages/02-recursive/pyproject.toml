@@ -1,6 +1,7 @@
 [project]
 name = "strategy-02-recursive"
 version = "0.1.0"
+license = "MIT"
 description = "Recursive character splitting, the recommended default"
 requires-python = ">=3.11"
 dependencies = [

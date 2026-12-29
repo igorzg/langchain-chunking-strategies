@@ -1,6 +1,7 @@
 [project]
 name = "rag-langchain"
 version = "0.1.0"
+license = "MIT"
 description = "LangChain chunking strategies: one runnable example per strategy, with an end-to-end Qdrant + Ollama retrieval pipeline"
 requires-python = ">=3.11"
 dependencies = []

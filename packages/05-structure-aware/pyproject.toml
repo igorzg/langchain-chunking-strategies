@@ -1,6 +1,7 @@
 [project]
 name = "strategy-05-structure-aware"
 version = "0.1.0"
+license = "MIT"
 description = "Structure-aware splitting: headings become chunk metadata"
 requires-python = ">=3.11"
 dependencies = [

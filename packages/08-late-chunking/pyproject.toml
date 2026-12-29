@@ -1,6 +1,7 @@
 [project]
 name = "strategy-08-late-chunking"
 version = "0.1.0"
+license = "MIT"
 description = "Late chunking: embed the whole document, then pool token embeddings per chunk"
 requires-python = ">=3.11"
 dependencies = [

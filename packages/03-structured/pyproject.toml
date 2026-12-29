@@ -1,6 +1,7 @@
 [project]
 name = "strategy-03-structured"
 version = "0.1.0"
+license = "MIT"
 description = "Recursive splitting matched to Markdown, Python, HTML and JSON"
 requires-python = ">=3.11"
 dependencies = [
