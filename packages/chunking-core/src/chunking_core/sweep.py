@@ -60,6 +60,7 @@ class TuningSweep:
         sizes: list[int],
         overlaps: list[float],
         kinds: list[str] | None = None,
+        split: str | None = "dev",
         k: int = 5,
     ) -> None:
         """Initialise the sweep.
@@ -72,6 +73,9 @@ class TuningSweep:
                 ``0.0``, ``0.1``, ``0.2``.
             kinds: Restrict to these corpus kinds, and to evaluation cases of
                 the same kinds. ``None`` means all.
+            split: Which evaluation split to tune on. Defaults to ``dev`` so
+                the final numbers are reported on a held-out ``test`` split
+                rather than the data used to pick the parameters.
             k: How many chunks to retrieve per query.
         """
         self.corpus = corpus
@@ -79,6 +83,7 @@ class TuningSweep:
         self.sizes = sizes
         self.overlaps = overlaps
         self.kinds = kinds
+        self.split = split
         self.k = k
         self._embeddings = OllamaEmbeddingProvider()
 
@@ -90,8 +95,11 @@ class TuningSweep:
             Progress is printed as each finishes.
         """
         documents = self.corpus.load(kinds=self.kinds)
-        cases = self.evaluator.load(kinds=self.kinds)
-        print(f"corpus documents: {len(documents)}   queries: {len(cases)}   k: {self.k}\n")
+        cases = self.evaluator.load(kinds=self.kinds, split=self.split)
+        print(
+            f"corpus documents: {len(documents)}   queries: {len(cases)}   "
+            f"split: {self.split or 'all'}   k: {self.k}\n"
+        )
 
         results: list[SweepResult] = []
         for size in self.sizes:
@@ -159,6 +167,9 @@ class SweepCli:
         )
         self._parser.add_argument("--kinds", nargs="*", default=None)
         self._parser.add_argument("--corpus", default=None)
+        self._parser.add_argument(
+            "--split", choices=["dev", "test"], default="dev", help="evaluation split to tune on"
+        )
         self._parser.add_argument("--k", type=int, default=5)
 
     @classmethod
@@ -175,6 +186,7 @@ class SweepCli:
             sizes=args.sizes,
             overlaps=args.overlaps,
             kinds=args.kinds,
+            split=args.split,
             k=args.k,
         )
         sweep.report(sweep.run())

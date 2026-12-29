@@ -27,7 +27,7 @@ index into Qdrant, and therefore need the compose services running.
 # Namespace keys owned by SettingsParser. Anything a strategy adds to the parser
 # lands in Settings.extras instead.
 _SHARED_KEYS = frozenset(
-    {"mode", "chunk_size", "overlap", "kinds", "corpus", "collection", "k", "show", "no_reset"}
+    {"mode", "chunk_size", "overlap", "kinds", "corpus", "collection", "k", "split", "show", "no_reset"}
 )
 
 
@@ -46,6 +46,8 @@ class Settings:
         corpus_dir: Explicit corpus directory, overriding discovery.
         collection: Qdrant collection name, overriding the derived default.
         k: How many chunks to retrieve per query.
+        split: Which evaluation split to score, ``dev``, ``test`` or ``None``
+            for both.
         show: How many chunks to print in the report.
         reset: Whether to recreate the collection instead of reusing it.
         extras: Strategy-specific options added through
@@ -60,6 +62,7 @@ class Settings:
     corpus_dir: str | None = None
     collection: str | None = None
     k: int = 5
+    split: str | None = None
     show: int = 3
     reset: bool = True
     extras: dict[str, Any] = field(default_factory=dict)
@@ -118,6 +121,9 @@ class SettingsParser:
         self._parser.add_argument("--corpus", default=None, help="override the corpus directory")
         self._parser.add_argument("--collection", default=None, help="Qdrant collection name")
         self._parser.add_argument("--k", type=int, default=5, help="chunks retrieved per query")
+        self._parser.add_argument(
+            "--split", choices=["dev", "test"], default=None, help="evaluation split (default: both)"
+        )
         self._parser.add_argument("--show", type=int, default=3, help="how many chunks to print")
         self._parser.add_argument(
             "--no-reset", action="store_true", help="reuse an existing collection"
@@ -157,6 +163,7 @@ class SettingsParser:
             corpus_dir=namespace.get("corpus"),
             collection=namespace.get("collection"),
             k=namespace["k"],
+            split=namespace.get("split"),
             show=namespace["show"],
             reset=not namespace["no_reset"],
             extras=extras,

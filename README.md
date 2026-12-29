@@ -146,8 +146,9 @@ Other targets:
 |---|---|
 | `make setup` | install deps, start services, fetch the model — without running anything |
 | `make test` | everything above, then run all strategies and summarise |
+| `make benchmark` | compare the comparable strategies on **identical** questions (held-out test split) |
 | `make chunk` | run all strategies in chunk-only mode. **No Docker needed.** |
-| `make sweep` | the chunk-size / overlap tuning sweep |
+| `make sweep` | the chunk-size / overlap tuning sweep (dev split) |
 | `make late` | the late-chunking example only |
 | `make down` | stop the services, keep their data |
 | `make clean` | stop the services and wipe their volumes and test output |
@@ -178,49 +179,80 @@ uv run strategy-07-parent-document --parent-chunk-size 3000
 
 Every example accepts `--kinds` to pick corpus documents (`markdown python html json
 prose longform`), `--corpus` to point elsewhere, `--collection` to choose a Qdrant
-collection, `--k` for how many chunks to retrieve, and `--no-reset` to reuse an existing
-collection.
+collection, `--k` for how many chunks to retrieve, `--split dev|test` to score one
+evaluation split, and `--no-reset` to reuse an existing collection.
 
 ## Scoring
 
-`data/eval/queries.json` pairs each question with a passage that answers it. A query
-counts as a hit when the passage appears in one of the top `k` retrieved chunks.
+`data/eval/queries.json` holds 73 question/evidence pairs tagged by document kind,
+question type and an evaluation split (`dev`/`test`). A retrieved chunk counts as
+relevant when it contains one of the question's evidence passages verbatim
+(whitespace-normalised). Each example reports six numbers:
 
-- **Hit rate** — the share of questions where a correct chunk appears in the top `k`.
-  Tells you whether you found it.
-- **MRR** — the average of 1/rank for the first correct chunk. Tells you how high you
-  ranked it.
+- **Evidence hit rate** — share of questions where an evidence passage appeared in the
+  top `k`. Answers "did we find it". It is *not* retrieval accuracy: a chunk that
+  contains the passage plus irrelevant text still counts, and a correct answer in
+  different words does not.
+- **MRR** — mean of `1/rank` for the first relevant chunk. "How high did we rank it."
+- **NDCG@k** — discounted cumulative gain, rewarding relevant chunks ranked early and
+  multiple relevant chunks found.
+- **Context precision** — share of the `k` retrieved chunks that are relevant. "How much
+  of the context is relevant."
+- **Passage recall** — share of the question's evidence passages that were found. "Did we
+  get all the evidence."
+- **Retrieved tokens** — average tokens returned per query, a proxy for the context
+  budget spent.
 
-Matching collapses whitespace first, so a passage still matches when the splitter broke
-it across lines.
+Token counts use the embedding model's own tokenizer (`nomic-embed-text` via
+`tokenizers`), not `cl100k_base`, which undercounts a BERT model.
 
 Each example only scores the queries whose `kind` matches the documents it loaded, so
-the query count differs between examples. That is deliberate: a Markdown-only example
-should not be penalised for questions about JSON.
+the query count differs between examples. That is deliberate for the format-specific
+examples, but it makes the headline table incomparable — which is why `make benchmark`
+exists.
+
+## Common benchmark
+
+The per-example scores answer "does this strategy work on its own formats", not "which
+strategy is best". `chunking-benchmark` closes that gap: it runs the four strategies
+whose output is directly comparable — fixed character, recursive, token-based and
+semantic — against **identical** documents, questions, retrieval depth and embedding
+model, scoring the held-out `test` split:
+
+```bash
+make benchmark
+# or
+uv run chunking-benchmark --kinds markdown prose longform --split test --k 5
+```
+
+Parent-document (returns much larger parents), structure-aware and structured
+(format-specific), and late chunking (no vector-store path) are excluded by design.
 
 ## Measured on this corpus
 
-Run with `--mode index`, `k=5`, Ollama `nomic-embed-text`, Qdrant cosine:
+The comparable numbers are the common benchmark — identical questions for every row,
+held-out `test` split, `k=5`, Ollama `nomic-embed-text`, Qdrant cosine:
 
-| Strategy | Queries | Hit rate | MRR |
-|---|---:|---:|---:|
-| 01 Fixed character | 42 | 92.9% | 0.763 |
-| 02 Recursive (default) | 42 | 92.9% | 0.750 |
-| 03 Structured | 28 | 96.4% | 0.750 |
-| 04 Token-based | 42 | 97.6% | 0.775 |
-| 05 Structure-aware | 17 | 100.0% | 0.902 |
-| 06 Semantic | 26 | 96.2% | 0.814 |
-| 07 Parent document | 42 | 95.2% | 0.897 |
+| Strategy | Q | Hit | MRR | NDCG | CtxP | PsgR | Tokens |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 01 Fixed character | 20 | 95.0% | 0.821 | 0.869 | 21.0% | 95.0% | 726 |
+| 02 Recursive (default) | 20 | 95.0% | 0.900 | 0.925 | 21.0% | 95.0% | 725 |
+| 04 Token-based | 20 | 100.0% | 0.787 | 0.817 | 21.0% | 100.0% | 980 |
+| 06 Semantic | 20 | 95.0% | 0.775 | 0.803 | 20.0% | 95.0% | 908 |
 
-These come from a six-file synthetic corpus and are not a benchmark. They reproduce the
-*shape* of the guide's findings — structure-aware wins on well-structured documents,
-parent-document retrieval ranks best among the whole-corpus strategies — which is the
-point: the numbers move when you change the corpus, so measure on your own.
+`CtxP` is context precision, `PsgR` is passage recall, `Tokens` is the average number of
+tokens returned per query — a context-budget view that hit rate alone hides. On this
+six-file corpus the differences are within noise; the value is the *method*, not these
+specific numbers. The format-specific examples still score their own document kinds
+(`make test`); those per-format scores are not comparable to each other, which is exactly
+why the benchmark exists.
 
 ## Tuning by measuring
 
 `chunking-sweep` runs the guide's loop: vary chunk size and overlap, score each
-configuration, keep the simplest setup that wins.
+configuration on the **dev** split, keep the simplest setup that wins. The final numbers
+are then reported once on the held-out **test** split, so tuning does not inflate the
+result.
 
 ```bash
 uv run chunking-sweep
@@ -232,11 +264,11 @@ full default sweep takes about a minute. On this corpus smaller chunks won:
 
 | size | overlap | chunks | hit rate | MRR |
 |---:|---:|---:|---:|---:|
-| 300 | 20% | 40 | 100.0% | 0.913 |
-| 300 | 0% | 40 | 100.0% | 0.901 |
-| 500 | 0% | 23 | 97.6% | 0.782 |
-| 800 | 0% | 15 | 95.2% | 0.700 |
-| 1000 | 0% | 13 | 92.9% | 0.712 |
+| 300 | 0% | 40 | 97.6% | 0.873 |
+| 300 | 20% | 40 | 97.6% | 0.873 |
+| 300 | 10% | 40 | 97.6% | 0.861 |
+| 500 | 0% | 23 | 95.2% | 0.738 |
+| 800 | 0% | 15 | 92.9% | 0.700 |
 
 ## Notes and constraints
 

@@ -1,212 +1,663 @@
 [
   {
     "question": "When are invoices due?",
-    "passage": "due fourteen days after issuance",
-    "kind": "markdown"
+    "passages": [
+      "due fourteen days after issuance"
+    ],
+    "kind": "markdown",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "What interest accrues on late invoices?",
-    "passage": "accrue interest at 1.5 percent per month",
-    "kind": "markdown"
+    "passages": [
+      "accrue interest at 1.5 percent per month"
+    ],
+    "kind": "markdown",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "What happens after three failed payments?",
-    "passage": "the account is suspended until the card details are updated",
-    "kind": "markdown"
+    "passages": [
+      "the account is suspended until the card details are updated"
+    ],
+    "kind": "markdown",
+    "type": "single-hop",
+    "split": "test"
   },
   {
     "question": "How long do refunds take to arrive?",
-    "passage": "issued to the original payment method within five business days",
-    "kind": "markdown"
+    "passages": [
+      "issued to the original payment method within five business days"
+    ],
+    "kind": "markdown",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "When is a refund escalated to finance?",
-    "passage": "escalated to the finance team for manual review",
-    "kind": "markdown"
+    "passages": [
+      "escalated to the finance team for manual review"
+    ],
+    "kind": "markdown",
+    "type": "single-hop",
+    "split": "test"
   },
   {
     "question": "What is the API rate limit on the Growth plan?",
-    "passage": "allows 600 requests per minute per API key",
-    "kind": "markdown"
+    "passages": [
+      "allows 600 requests per minute per API key"
+    ],
+    "kind": "markdown",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "What status code is returned when a client bursts?",
-    "passage": "throttled with an HTTP 429 response",
-    "kind": "markdown"
+    "passages": [
+      "throttled with an HTTP 429 response"
+    ],
+    "kind": "markdown",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "How long does a temporary ban last?",
-    "passage": "receive a temporary ban lasting fifteen minutes",
-    "kind": "markdown"
+    "passages": [
+      "receive a temporary ban lasting fifteen minutes"
+    ],
+    "kind": "markdown",
+    "type": "single-hop",
+    "split": "test"
   },
   {
     "question": "How many times are webhook deliveries retried?",
-    "passage": "retried up to eight times over twenty four hours",
-    "kind": "markdown"
+    "passages": [
+      "retried up to eight times over twenty four hours"
+    ],
+    "kind": "markdown",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "How long can a dead webhook delivery be replayed?",
-    "passage": "can be replayed from the dashboard for seventy two hours",
-    "kind": "markdown"
+    "passages": [
+      "can be replayed from the dashboard for seventy two hours"
+    ],
+    "kind": "markdown",
+    "type": "single-hop",
+    "split": "test"
   },
   {
     "question": "Which header carries the webhook signature?",
-    "passage": "X-Acme-Signature header",
-    "kind": "markdown"
+    "passages": [
+      "X-Acme-Signature header"
+    ],
+    "kind": "markdown",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "Which signing algorithm protects webhook payloads?",
-    "passage": "signed with an HMAC-SHA256 signature",
-    "kind": "markdown"
+    "passages": [
+      "signed with an HMAC-SHA256 signature"
+    ],
+    "kind": "markdown",
+    "type": "single-hop",
+    "split": "dev"
+  },
+  {
+    "question": "How many events does the Growth plan include?",
+    "passages": [
+      "Growth | 199 | 2,000,000"
+    ],
+    "kind": "markdown",
+    "type": "table",
+    "split": "test"
+  },
+  {
+    "question": "What is the overage price per 10k events on the Starter plan?",
+    "passages": [
+      "Starter | 29 | 100,000 | 4"
+    ],
+    "kind": "markdown",
+    "type": "table",
+    "split": "dev"
+  },
+  {
+    "question": "Which plan includes unlimited events?",
+    "passages": [
+      "Enterprise | Custom | Unlimited"
+    ],
+    "kind": "markdown",
+    "type": "table",
+    "split": "dev"
+  },
+  {
+    "question": "What are the two consequences of exceeding the rate limit?",
+    "passages": [
+      "throttled with an HTTP 429 response",
+      "receive a temporary ban lasting fifteen minutes"
+    ],
+    "kind": "markdown",
+    "type": "multi-hop",
+    "split": "test"
+  },
+  {
+    "question": "What is the interest rate and when are invoices due?",
+    "passages": [
+      "accrue interest at 1.5 percent per month",
+      "due fourteen days after issuance"
+    ],
+    "kind": "markdown",
+    "type": "multi-hop",
+    "split": "dev"
+  },
+  {
+    "question": "Are refunds issued for overages under ten dollars?",
+    "passages": [
+      "never refunds usage-based overages that fall below ten dollars"
+    ],
+    "kind": "markdown",
+    "type": "negation",
+    "split": "test"
+  },
+  {
+    "question": "What happens to a webhook that fails every retry?",
+    "passages": [
+      "marked dead and can be replayed from the dashboard for seventy two hours"
+    ],
+    "kind": "markdown",
+    "type": "cross-boundary",
+    "split": "dev"
+  },
+  {
+    "question": "Which plan has a negotiated overage price?",
+    "passages": [
+      "Enterprise | Custom | Unlimited | Negotiated"
+    ],
+    "kind": "markdown",
+    "type": "table",
+    "split": "test"
   },
   {
     "question": "How many days until an invoice is due in code?",
-    "passage": "INVOICE_DUE_DAYS = 14",
-    "kind": "python"
+    "passages": [
+      "INVOICE_DUE_DAYS = 14"
+    ],
+    "kind": "python",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "What is the late interest rate constant?",
-    "passage": "LATE_INTEREST_RATE = 0.015",
-    "kind": "python"
+    "passages": [
+      "LATE_INTEREST_RATE = 0.015"
+    ],
+    "kind": "python",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "Which class encodes the refund rules?",
-    "passage": "Encodes the rules that govern refund requests",
-    "kind": "python"
+    "passages": [
+      "Encodes the rules that govern refund requests"
+    ],
+    "kind": "python",
+    "type": "single-hop",
+    "split": "test"
   },
   {
     "question": "What is the manual review threshold in days?",
-    "passage": "MANUAL_REVIEW_DAYS = 60",
-    "kind": "python"
+    "passages": [
+      "MANUAL_REVIEW_DAYS = 60"
+    ],
+    "kind": "python",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "What is the minimum refundable amount?",
-    "passage": "MINIMUM_OVERAGE_CENTS = 1000",
-    "kind": "python"
+    "passages": [
+      "MINIMUM_OVERAGE_CENTS = 1000"
+    ],
+    "kind": "python",
+    "type": "single-hop",
+    "split": "test"
   },
   {
     "question": "What does the Invoice dataclass represent?",
-    "passage": "A single monthly invoice for one account",
-    "kind": "python"
+    "passages": [
+      "A single monthly invoice for one account"
+    ],
+    "kind": "python",
+    "type": "single-hop",
+    "split": "dev"
+  },
+  {
+    "question": "When does the late fee come out to zero?",
+    "passages": [
+      "if days_late <= 0:"
+    ],
+    "kind": "python",
+    "type": "cross-boundary",
+    "split": "test"
+  },
+  {
+    "question": "How is the finance contact stored?",
+    "passages": [
+      "self.finance_email = finance_email"
+    ],
+    "kind": "python",
+    "type": "single-hop",
+    "split": "dev"
+  },
+  {
+    "question": "Which amounts does the refund policy reject?",
+    "passages": [
+      "False for amounts below the platform minimum"
+    ],
+    "kind": "python",
+    "type": "negation",
+    "split": "test"
+  },
+  {
+    "question": "What determines an invoice's due date?",
+    "passages": [
+      "issued_on + timedelta(days=INVOICE_DUE_DAYS)"
+    ],
+    "kind": "python",
+    "type": "cross-boundary",
+    "split": "dev"
   },
   {
     "question": "How is the status page refreshed?",
-    "passage": "refreshed automatically every sixty seconds",
-    "kind": "html"
+    "passages": [
+      "refreshed automatically every sixty seconds"
+    ],
+    "kind": "html",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "What is the median ingestion latency?",
-    "passage": "Median end-to-end latency is 340 milliseconds",
-    "kind": "html"
+    "passages": [
+      "Median end-to-end latency is 340 milliseconds"
+    ],
+    "kind": "html",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "Which component is degraded?",
-    "passage": "The query API is degraded",
-    "kind": "html"
+    "passages": [
+      "The query API is degraded"
+    ],
+    "kind": "html",
+    "type": "single-hop",
+    "split": "test"
   },
   {
     "question": "What is the ingestion drop rate?",
-    "passage": "Drop rate: 0.02 percent",
-    "kind": "html"
+    "passages": [
+      "Drop rate: 0.02 percent"
+    ],
+    "kind": "html",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "Who is investigating the p99 latency?",
-    "passage": "Engineers are investigating elevated p99 latency",
-    "kind": "html"
+    "passages": [
+      "Engineers are investigating elevated p99 latency"
+    ],
+    "kind": "html",
+    "type": "single-hop",
+    "split": "test"
+  },
+  {
+    "question": "Which section is operating normally?",
+    "passages": [
+      "Webhook delivery is operating normally"
+    ],
+    "kind": "html",
+    "type": "single-hop",
+    "split": "dev"
+  },
+  {
+    "question": "How do you get incident notifications?",
+    "passages": [
+      "Subscribe to the status feed"
+    ],
+    "kind": "html",
+    "type": "single-hop",
+    "split": "test"
+  },
+  {
+    "question": "Which requests time out?",
+    "passages": [
+      "Some dashboard requests time out after thirty seconds"
+    ],
+    "kind": "html",
+    "type": "cross-boundary",
+    "split": "dev"
   },
   {
     "question": "Which currency is billing in?",
-    "passage": "\"currency\": \"EUR\"",
-    "kind": "json"
+    "passages": [
+      "\"currency\": \"EUR\""
+    ],
+    "kind": "json",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "How many nodes does eu-west-1a have?",
-    "passage": "\"name\": \"eu-west-1a\", \"nodes\": 12",
-    "kind": "json"
+    "passages": [
+      "\"name\": \"eu-west-1a\", \"nodes\": 12"
+    ],
+    "kind": "json",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "What tier is eu-west-1b?",
-    "passage": "\"name\": \"eu-west-1b\", \"nodes\": 8, \"tier\": \"standard\"",
-    "kind": "json"
+    "passages": [
+      "\"name\": \"eu-west-1b\", \"nodes\": 8, \"tier\": \"standard\""
+    ],
+    "kind": "json",
+    "type": "single-hop",
+    "split": "test"
   },
   {
     "question": "How many clusters are in us-east-1?",
-    "passage": "us-east-1c",
-    "kind": "json"
+    "passages": [
+      "us-east-1c"
+    ],
+    "kind": "json",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "What is the Growth plan monthly price in cents?",
-    "passage": "\"name\": \"Growth\", \"monthly_cents\": 19900",
-    "kind": "json"
+    "passages": [
+      "\"name\": \"Growth\", \"monthly_cents\": 19900"
+    ],
+    "kind": "json",
+    "type": "single-hop",
+    "split": "dev"
+  },
+  {
+    "question": "Which cluster in us-east-1 is standard tier?",
+    "passages": [
+      "\"name\": \"us-east-1c\", \"nodes\": 16, \"tier\": \"standard\""
+    ],
+    "kind": "json",
+    "type": "single-hop",
+    "split": "test"
+  },
+  {
+    "question": "How many high-memory clusters are there?",
+    "passages": [
+      "\"name\": \"us-east-1a\", \"nodes\": 24, \"tier\": \"high-memory\"",
+      "\"name\": \"us-east-1b\", \"nodes\": 24, \"tier\": \"high-memory\""
+    ],
+    "kind": "json",
+    "type": "multi-hop",
+    "split": "test"
+  },
+  {
+    "question": "What is the Starter plan price in cents?",
+    "passages": [
+      "\"name\": \"Starter\", \"monthly_cents\": 2900"
+    ],
+    "kind": "json",
+    "type": "single-hop",
+    "split": "dev"
+  },
+  {
+    "question": "Which plan has no fixed monthly price?",
+    "passages": [
+      "\"name\": \"Enterprise\", \"monthly_cents\": null"
+    ],
+    "kind": "json",
+    "type": "negation",
+    "split": "test"
   },
   {
     "question": "What was the duplicate charge issue about?",
-    "passage": "an invoice that was charged twice in March",
-    "kind": "prose"
+    "passages": [
+      "an invoice that was charged twice in March"
+    ],
+    "kind": "prose",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "What did the bank statement show?",
-    "passage": "her bank statement showed only one debit",
-    "kind": "prose"
+    "passages": [
+      "her bank statement showed only one debit"
+    ],
+    "kind": "prose",
+    "type": "single-hop",
+    "split": "test"
   },
   {
     "question": "What caused the ingestion worker to drop events?",
-    "passage": "a timeout connecting to the metadata store",
-    "kind": "prose"
+    "passages": [
+      "a timeout connecting to the metadata store"
+    ],
+    "kind": "prose",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "What does the compliance team require?",
-    "passage": "requires a signed monthly export",
-    "kind": "prose"
+    "passages": [
+      "requires a signed monthly export"
+    ],
+    "kind": "prose",
+    "type": "single-hop",
+    "split": "test"
   },
   {
     "question": "Can API keys be scoped to read-only access?",
-    "passage": "whether API keys can be scoped to read-only access",
-    "kind": "prose"
+    "passages": [
+      "The answer is no"
+    ],
+    "kind": "prose",
+    "type": "negation",
+    "split": "dev"
   },
   {
     "question": "What did the security researcher find?",
-    "passage": "compared with a simple equality check instead of a constant-time comparison",
-    "kind": "prose"
+    "passages": [
+      "compared with a simple equality check instead of a constant-time comparison"
+    ],
+    "kind": "prose",
+    "type": "single-hop",
+    "split": "test"
   },
   {
     "question": "Does prepaying twelve months save money?",
-    "passage": "asked whether prepaying twelve months saves anything",
-    "kind": "prose"
+    "passages": [
+      "asked whether prepaying twelve months saves anything"
+    ],
+    "kind": "prose",
+    "type": "negation",
+    "split": "dev"
+  },
+  {
+    "question": "What recurred this morning after restarting the worker?",
+    "passages": [
+      "the same timeout appeared twice more this morning"
+    ],
+    "kind": "prose",
+    "type": "cross-boundary",
+    "split": "test"
+  },
+  {
+    "question": "Who was credited for reporting the security issue?",
+    "passages": [
+      "credited him in the release notes"
+    ],
+    "kind": "prose",
+    "type": "pronoun",
+    "split": "dev"
+  },
+  {
+    "question": "How many clients does the compliance export need to cover?",
+    "passages": [
+      "twelve clients"
+    ],
+    "kind": "prose",
+    "type": "single-hop",
+    "split": "test"
+  },
+  {
+    "question": "At what time did the worker start dropping events?",
+    "passages": [
+      "14:20 UTC yesterday"
+    ],
+    "kind": "prose",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "How long is the initial term of the agreement?",
-    "passage": "continues for twelve months",
-    "kind": "longform"
+    "passages": [
+      "continues for twelve months"
+    ],
+    "kind": "longform",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "How much notice is needed to stop renewal?",
-    "passage": "gives sixty days written notice",
-    "kind": "longform"
+    "passages": [
+      "gives sixty days written notice"
+    ],
+    "kind": "longform",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "How long does the confidentiality obligation survive?",
-    "passage": "survives termination for three years",
-    "kind": "longform"
+    "passages": [
+      "survives termination for three years"
+    ],
+    "kind": "longform",
+    "type": "single-hop",
+    "split": "test"
   },
   {
     "question": "What is the liability cap based on?",
-    "passage": "shall exceed the fees paid in the twelve months preceding the claim",
-    "kind": "longform"
+    "passages": [
+      "shall exceed the fees paid in the twelve months preceding the claim"
+    ],
+    "kind": "longform",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "How long is the cure period for a breach?",
-    "passage": "fails to cure within thirty days of written notice",
-    "kind": "longform"
+    "passages": [
+      "fails to cure within thirty days of written notice"
+    ],
+    "kind": "longform",
+    "type": "single-hop",
+    "split": "test"
   },
   {
     "question": "Within how long must Customer Data be deleted?",
-    "passage": "delete all Customer Data within ninety days",
-    "kind": "longform"
+    "passages": [
+      "delete all Customer Data within ninety days"
+    ],
+    "kind": "longform",
+    "type": "single-hop",
+    "split": "dev"
   },
   {
     "question": "When is email notice valid?",
-    "passage": "Email notice is valid only if sent to the designated contact",
-    "kind": "longform"
+    "passages": [
+      "Email notice is valid only if sent to the designated contact"
+    ],
+    "kind": "longform",
+    "type": "single-hop",
+    "split": "test"
+  },
+  {
+    "question": "Who is 'the Company' in this agreement?",
+    "passages": [
+      "Acme Metrics GmbH, the Company"
+    ],
+    "kind": "longform",
+    "type": "pronoun",
+    "split": "dev"
+  },
+  {
+    "question": "What does 'the Services' include?",
+    "passages": [
+      "The Services include data ingestion, query processing, and the dashboard interface"
+    ],
+    "kind": "longform",
+    "type": "pronoun",
+    "split": "test"
+  },
+  {
+    "question": "What interest rate applies to amounts not paid when due?",
+    "passages": [
+      "accrue interest at the rate stated in the handbook"
+    ],
+    "kind": "longform",
+    "type": "cross-boundary",
+    "split": "dev"
+  },
+  {
+    "question": "When can a party terminate for a material breach?",
+    "passages": [
+      "materially breaches and fails to cure within thirty days of written notice"
+    ],
+    "kind": "longform",
+    "type": "cross-boundary",
+    "split": "test"
+  },
+  {
+    "question": "How much notice does the Customer need to terminate for convenience?",
+    "passages": [
+      "terminate for convenience with sixty days notice"
+    ],
+    "kind": "longform",
+    "type": "single-hop",
+    "split": "dev"
+  },
+  {
+    "question": "When is retention of Customer Data permitted?",
+    "passages": [
+      "except where retention is required by law"
+    ],
+    "kind": "longform",
+    "type": "negation",
+    "split": "test"
+  },
+  {
+    "question": "How must notices be delivered?",
+    "passages": [
+      "must be in writing and delivered to the addresses in the order form"
+    ],
+    "kind": "longform",
+    "type": "single-hop",
+    "split": "dev"
+  },
+  {
+    "question": "What notice period is required?",
+    "passages": [
+      "gives sixty days written notice",
+      "terminate for convenience with sixty days notice"
+    ],
+    "kind": "longform",
+    "type": "ambiguous",
+    "split": "test"
   }
 ]

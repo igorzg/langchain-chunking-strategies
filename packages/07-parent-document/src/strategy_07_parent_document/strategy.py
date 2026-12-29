@@ -125,7 +125,7 @@ class ParentDocumentStrategy(ChunkingStrategy):
         retriever.add_documents(documents)
         print(f"indexed {len(documents)} documents: children embedded, parents stored")
 
-        cases = self.evaluator.load(kinds=self.settings.kinds)
+        cases = self.evaluator.load(kinds=self.settings.kinds, split=self.settings.split)
         if not cases:
             print("no evaluation cases for the selected kinds; skipping scoring")
             return

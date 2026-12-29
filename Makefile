@@ -35,7 +35,8 @@ help:
 	@echo "  make setup     install deps, start services, fetch the embedding model"
 	@echo "  make test      ONE COMMAND: services up, run every strategy, summarise"
 	@echo "  make chunk     run every strategy in chunk-only mode (no services needed)"
-	@echo "  make sweep     run the chunk-size / overlap tuning sweep"
+	@echo "  make sweep     run the chunk-size / overlap tuning sweep (dev split)"
+	@echo "  make benchmark compare strategies on identical questions (test split)"
 	@echo "  make late      run the late-chunking example only"
 	@echo "  make down      stop the services, keep their data"
 	@echo "  make clean     stop the services and wipe their volumes"
@@ -71,7 +72,7 @@ test: up
 	done; \
 	echo ""; \
 	echo "=============== SUMMARY ==============="; \
-	printf "%-26s %10s %8s\n" "strategy" "hit rate" "MRR"; \
+	printf "%-26s %16s %8s\n" "strategy" "evidence hit rate" "MRR"; \
 	for s in $(STRATEGIES); do \
 		hit=$$(grep "hit rate" $(OUT)/$$s.log 2>/dev/null | awk '{print $$NF}'); \
 		mrr=$$(grep "MRR" $(OUT)/$$s.log 2>/dev/null | awk '{print $$NF}'); \
@@ -92,6 +93,10 @@ chunk: deps
 
 sweep: up
 	@$(UV) run chunking-sweep
+
+# Compare strategies on identical questions (held-out test split by default).
+benchmark: up
+	@$(UV) run chunking-benchmark
 
 late:
 	@$(UV) run $(LATE)

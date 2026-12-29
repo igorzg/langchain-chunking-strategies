@@ -1,8 +1,9 @@
 """Chunk statistics and console reporting.
 
-``ChunkReporter`` turns chunks into the size profile printed by every
-example, and retrieval metrics into the score block. Token counts use
-``cl100k_base``, the encoding behind ``text-embedding-3-small``.
+``ChunkReporter`` turns chunks into the size profile printed by every example,
+and retrieval metrics into the score block. Token counts use the embedding
+model's own tokenizer (see ``tokenize.py``), so the numbers are not inflated by
+a mismatched tokenizer.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from dataclasses import dataclass
 from langchain_core.documents import Document
 
 from .evaluate import RetrievalMetrics
+from .tokenize import TokenCounter
 
 
 @dataclass(frozen=True)
@@ -25,6 +27,8 @@ class ChunkStats:
         chars_median: Median chunk size, in characters.
         chars_max: Largest chunk, in characters.
         tokens_median: Median chunk size, in tokens.
+        tokens_avg: Average chunk size, in tokens.
+        tokens_p95: 95th percentile chunk size, in tokens.
         tokens_max: Largest chunk, in tokens.
     """
 
@@ -33,38 +37,42 @@ class ChunkStats:
     chars_median: int
     chars_max: int
     tokens_median: int
+    tokens_avg: int
+    tokens_p95: int
     tokens_max: int
+
+
+def _percentile(values: list[int], fraction: float) -> int:
+    """Return the value at the given percentile (0.0-1.0) of a sorted list."""
+    if not values:
+        return 0
+    ordered = sorted(values)
+    index = min(len(ordered) - 1, int(round(fraction * (len(ordered) - 1))))
+    return ordered[index]
 
 
 class ChunkReporter:
     """Prints chunk statistics and retrieval metrics to the console."""
 
     def __init__(self) -> None:
-        """Initialise the reporter with no tokenizer loaded yet."""
-        self._encoding = None
+        """Initialise the reporter with a lazy token counter."""
+        self._counter = TokenCounter()
 
-    def _tokenizer(self):
-        """Return the shared tokenizer, loading it on first use.
-
-        Returns:
-            The ``cl100k_base`` encoding.
-        """
-        if self._encoding is None:
-            import tiktoken
-
-            self._encoding = tiktoken.get_encoding("cl100k_base")
-        return self._encoding
+    @property
+    def tokenizer_name(self) -> str:
+        """Name of the tokenizer used for the token columns."""
+        return self._counter.name
 
     def count_tokens(self, text: str) -> int:
-        """Count tokens in text.
+        """Count tokens in text using the embedding model's tokenizer.
 
         Args:
             text: Text to measure.
 
         Returns:
-            The token count under ``cl100k_base``.
+            The token count under the active tokenizer.
         """
-        return len(self._tokenizer().encode(text))
+        return self._counter.count(text)
 
     def stats(self, chunks: list[Document]) -> ChunkStats:
         """Measure a set of chunks.
@@ -83,6 +91,8 @@ class ChunkReporter:
             chars_median=int(statistics.median(chars)) if chars else 0,
             chars_max=max(chars) if chars else 0,
             tokens_median=int(statistics.median(tokens)) if tokens else 0,
+            tokens_avg=int(statistics.mean(tokens)) if tokens else 0,
+            tokens_p95=_percentile(tokens, 0.95),
             tokens_max=max(tokens) if tokens else 0,
         )
 
@@ -97,9 +107,12 @@ class ChunkReporter:
         stats = self.stats(chunks)
         print()
         print(f"== {title} ==")
-        print(f"chunks            : {stats.count}")
-        print(f"chars  min/med/max: {stats.chars_min} / {stats.chars_median} / {stats.chars_max}")
-        print(f"tokens med/max    : {stats.tokens_median} / {stats.tokens_max}")
+        print(f"chunks             : {stats.count}")
+        print(f"chars  min/med/max : {stats.chars_min} / {stats.chars_median} / {stats.chars_max}")
+        print(
+            f"tokens med/avg/p95/max ({self.tokenizer_name}): "
+            f"{stats.tokens_median} / {stats.tokens_avg} / {stats.tokens_p95} / {stats.tokens_max}"
+        )
 
         for index, chunk in enumerate(chunks[:show], start=1):
             source = chunk.metadata.get("source", "?")
@@ -123,7 +136,11 @@ class ChunkReporter:
         """
         print()
         print(f"== retrieval scores: {strategy} ==")
-        print(f"indexed           : {indexed}")
-        print(f"queries scored    : {metrics.queries}")
-        print(f"hit rate @ {k:<2}      : {metrics.hit_rate:.1%}")
+        print(f"indexed            : {indexed}")
+        print(f"queries scored     : {metrics.queries}")
+        print(f"evidence hit rate  : {metrics.hit_rate:.1%}")
         print(f"MRR @ {k:<2}         : {metrics.mrr:.3f}")
+        print(f"NDCG @ {k:<2}        : {metrics.ndcg:.3f}")
+        print(f"context precision  : {metrics.context_precision:.1%}")
+        print(f"passage recall     : {metrics.passage_recall:.1%}")
+        print(f"retrieved tokens   : {metrics.retrieved_tokens:.0f} avg / query")

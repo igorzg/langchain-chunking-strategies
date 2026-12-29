@@ -10,6 +10,7 @@ resolution-markers = [
 
 [manifest]
 members = [
+    "chunking-benchmark",
     "chunking-core",
     "rag-langchain",
     "strategy-01-fixed-character",
@@ -415,6 +416,27 @@ wheels = [
 ]
 
 [[package]]
+name = "chunking-benchmark"
+version = "0.1.0"
+source = { editable = "packages/benchmark" }
+dependencies = [
+    { name = "chunking-core" },
+    { name = "strategy-01-fixed-character" },
+    { name = "strategy-02-recursive" },
+    { name = "strategy-04-token-based" },
+    { name = "strategy-06-semantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "chunking-core", editable = "packages/chunking-core" },
+    { name = "strategy-01-fixed-character", editable = "packages/01-fixed-character" },
+    { name = "strategy-02-recursive", editable = "packages/02-recursive" },
+    { name = "strategy-04-token-based", editable = "packages/04-token-based" },
+    { name = "strategy-06-semantic", editable = "packages/06-semantic" },
+]
+
+[[package]]
 name = "chunking-core"
 version = "0.1.0"
 source = { editable = "packages/chunking-core" }
@@ -425,6 +447,7 @@ dependencies = [
     { name = "langchain-text-splitters" },
     { name = "qdrant-client" },
     { name = "tiktoken" },
+    { name = "tokenizers" },
 ]
 
 [package.metadata]
@@ -435,6 +458,7 @@ requires-dist = [
     { name = "langchain-text-splitters", specifier = ">=1.2.0" },
     { name = "qdrant-client", specifier = ">=1.15.1,<1.16.0" },
     { name = "tiktoken", specifier = ">=0.14.0" },
+    { name = "tokenizers", specifier = ">=0.20" },
 ]
 
 [[package]]

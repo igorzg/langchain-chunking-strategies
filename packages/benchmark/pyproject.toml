@@ -1,0 +1,30 @@
+[project]
+name = "chunking-benchmark"
+version = "0.1.0"
+description = "Common retrieval benchmark: identical questions for comparable strategies"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+    "chunking-core",
+    "strategy-01-fixed-character",
+    "strategy-02-recursive",
+    "strategy-04-token-based",
+    "strategy-06-semantic",
+]
+
+[project.scripts]
+chunking-benchmark = "benchmark.main:BenchmarkCli.main"
+
+[tool.uv.sources]
+chunking-core = { workspace = true }
+strategy-01-fixed-character = { workspace = true }
+strategy-02-recursive = { workspace = true }
+strategy-04-token-based = { workspace = true }
+strategy-06-semantic = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.8,<1.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "benchmark"

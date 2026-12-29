@@ -90,6 +90,13 @@ class ChunkingStrategy(ABC):
                 replaces them with parsed values.
         """
         self.settings = settings or Settings()
+        # Apply the strategy's declared defaults when the settings do not carry
+        # explicit values, so programmatic construction (not just the CLI)
+        # behaves like the command line.
+        if self.settings.chunk_size is None:
+            self.settings.chunk_size = self.default_chunk_size
+        if self.settings.overlap is None:
+            self.settings.overlap = self.default_overlap
         self.corpus = Corpus(self.settings.corpus_dir)
         self.reporter = ChunkReporter()
         self.evaluator = Evaluator()
@@ -207,7 +214,9 @@ class ChunkingStrategy(ABC):
             print(f"\nindexing {len(chunks)} chunks into '{pipeline.store.collection}' ...")
             pipeline.index(chunks)
 
-        metrics = pipeline.score(kinds=self.settings.kinds, k=self.settings.k)
+        metrics = pipeline.score(
+            kinds=self.settings.kinds, split=self.settings.split, k=self.settings.k
+        )
         if metrics is None:
             print("no evaluation cases for the selected kinds; skipping scoring")
             return

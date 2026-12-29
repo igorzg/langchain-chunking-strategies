@@ -82,7 +82,7 @@ class SemanticStrategy(ChunkingStrategy):
         """
         splitter = SemanticChunker(
             OllamaEmbeddingProvider().embeddings(),
-            breakpoint_threshold_type=self.settings.extras["threshold_type"],
-            breakpoint_threshold_amount=self.settings.extras["threshold"],
+            breakpoint_threshold_type=self.settings.extras.get("threshold_type", "percentile"),
+            breakpoint_threshold_amount=self.settings.extras.get("threshold", 95.0),
         )
         return splitter.split_documents(documents)

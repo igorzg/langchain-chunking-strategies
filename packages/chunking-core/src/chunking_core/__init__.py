@@ -14,6 +14,7 @@ from .pipeline import RetrievalPipeline
 from .report import ChunkReporter, ChunkStats
 from .strategy import ChunkingStrategy
 from .sweep import SweepResult, TuningSweep
+from .tokenize import TokenCounter
 from .vectorstore import QdrantStore, VectorStore
 
 __all__ = [
@@ -31,6 +32,7 @@ __all__ = [
     "Settings",
     "SettingsParser",
     "SweepResult",
+    "TokenCounter",
     "TuningSweep",
     "VectorStore",
 ]

@@ -12,6 +12,8 @@ dependencies = [
     # Constrained by langchain-qdrant, which caps qdrant-client below 1.16.
     "qdrant-client>=1.15.1,<1.16.0",
     "tiktoken>=0.14.0",
+    # For the embedding model's own tokenizer (nomic-embed-text uses BERT WordPiece).
+    "tokenizers>=0.20",
 ]
 
 [project.scripts]
