@@ -3,9 +3,11 @@
 ## Datasets
 
 The dataset is a first-class object (`chunking_core.dataset.BenchmarkDataset`) with one
-layout for everything: `datasets/<name>/` with `manifest.json`, `documents/`,
-`queries.json` and an optional `relevance.json`. `datasets/demo/` is the built-in
-default; there is no separate corpus or eval path. The engine is dataset-agnostic: `Corpus.from_dataset` and
+layout for everything: `datasets/<name>/` with `manifest.yaml`, `documents/`,
+`queries.yaml` and an optional `relevance.yaml`. Configuration is YAML (JSON is
+still read as a fallback); documents keep their own format. `datasets/demo/` is the
+built-in default; `datasets/formats/` shows the supported document types (csv, yaml,
+xml, docx, rst, toml). There is no separate corpus or eval path. The engine is dataset-agnostic: `Corpus.from_dataset` and
 `Evaluator(dataset=...)` take any `BenchmarkDataset`, and `chunking-benchmark` /
 `chunking-rag-eval` / `chunking-ablation` / `chunking-sweep` accept `--dataset`.
 
@@ -19,7 +21,7 @@ and warnings (non-blocking).
 
 ## Dataset
 
-`datasets/demo/queries.json` (schema `chunking-eval`, version `2.5.0`) holds 134
+`datasets/demo/queries.yaml` (schema `chunking-eval`, version `2.5.0`) holds 134
 queries over the six-file corpus. Each query carries:
 
 - `query_id`, `question`, `kind` (corpus document type), `document_type`
@@ -66,6 +68,33 @@ End-to-end answer metrics (lexical judge): `answer_correctness` (token F1),
 `hallucination_rate` (1 − faithfulness), `citation_accuracy`,
 `retrieval_to_answer_consistency`.
 
+Metric definitions in prose:
+
+- **Hit@K** — share of queries with any relevant chunk in the top `k`.
+- **Recall@K** — share of a query's graded passages found (passage-level).
+- **Precision@K** — share of the `k` chunks that are relevant (chunk-level).
+- **MRR@K** — mean reciprocal rank of the first relevant chunk.
+- **NDCG@K** — graded, discounting passages by discovery position against the ideal ranking.
+- **MAP@K** — binary chunk-level mean average precision.
+- **Mean Rank** — average first-relevant rank (miss = `k+1`).
+- **Retrieved tokens** — average token budget returned per query.
+- **context relevance** — share of the question's content tokens found in the context.
+- **context redundancy** — mean pairwise Jaccard between retrieved chunk token sets.
+- **context diversity** — `1 - context_redundancy`.
+- **token efficiency** — share of retrieved tokens in chunks containing gold evidence.
+- **duplicate context ratio** — share of chunks that near-duplicate an earlier chunk.
+- **context completeness (coverage)** — share of the expected answer's content tokens
+  present in the retrieved context (falls back to gold-evidence tokens when no expected
+  answer); reported as "context coverage".
+
+Token counts use the embedding model's own tokenizer (`nomic-embed-text` via
+`tokenizers`), not `cl100k_base`, which undercounts a BERT model.
+
+Each example only scores the queries whose `kind` matches the documents it loaded, so
+the query count differs between examples. That is deliberate for the format-specific
+examples, but it makes the headline table incomparable — which is why
+`chunking-benchmark` exists.
+
 LLM-as-judge: 0–5 faithfulness / completeness / relevance (prompt-sensitive,
 self-reported, not ground truth; validated only against lexical metrics,
 Pearson 0.56 on the reported run).
@@ -84,7 +113,7 @@ non-significant difference as "cannot tell", not "equal".
 `AnnotationStore` (grades 0–3, verdicts 0–5), a `RelevanceApplier` that writes
 human grades into the dataset, and `JudgeAgreement` (n, MAE, exact-match rate,
 Pearson r) comparing LLM verdicts with human ones. The labels file
-`datasets/demo/annotations/human_labels.json` ships empty; `chunking-validate --write-draft
+`datasets/demo/annotations/human_labels.yaml` ships empty; `chunking-validate --write-draft
 <path>` can produce a `model-drafted` starting point for a reviewer (not shipped),
 but it is never accepted as human labels (the validator warns and calls it circular).
 

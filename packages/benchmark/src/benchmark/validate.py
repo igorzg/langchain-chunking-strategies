@@ -7,15 +7,16 @@ It can also write the dataset with human relevance grades applied.
 
 Usage::
 
-    uv run chunking-validate --rag-report runs/rag-llm.json --labels datasets/demo/annotations/human_labels.json
-    uv run chunking-validate --apply-grades --dataset datasets/demo/queries.json --labels datasets/demo/annotations/human_labels.json --out /tmp/annotated.json
+    uv run chunking-validate --rag-report runs/rag-llm.json --labels datasets/demo/annotations/human_labels.yaml
+    uv run chunking-validate --apply-grades --dataset datasets/demo/queries.yaml --labels datasets/demo/annotations/human_labels.yaml --out /tmp/annotated.yaml
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
+
+from chunking_core.configfile import ConfigFile
 
 from chunking_core.annotation import (
     AnnotationStore,
@@ -104,8 +105,8 @@ class ValidateCli:
     @staticmethod
     def _apply(dataset_path: str, store: AnnotationStore, out: str | None) -> None:
         dataset, counts = RelevanceApplier.apply(dataset_path, store)
-        target = Path(out) if out else Path(dataset_path).with_suffix(".annotated.json")
-        target.write_text(json.dumps(dataset, indent=2), encoding="utf-8")
+        target = Path(out) if out else Path(dataset_path).with_suffix(".annotated.yaml")
+        ConfigFile.write(dataset, target)
         print(
             f"\nhuman grades applied: {counts['graded']} of {counts['total']} passages "
             f"in {counts['queries']} queries -> {target}"

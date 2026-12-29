@@ -34,6 +34,8 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
+from .configfile import ConfigFile
+
 # Packages whose versions affect a benchmark result.
 TRACKED_PACKAGES: tuple[str, ...] = (
     "chunking-core",
@@ -119,7 +121,7 @@ class DatasetInfo:
     ) -> "DatasetInfo":
         """Build a fingerprint from the queries file."""
         resolved = Path(path).resolve()
-        raw = json.loads(resolved.read_text(encoding="utf-8"))
+        raw = ConfigFile.read(resolved)
         if isinstance(raw, dict):
             version = str(raw.get("version", "unknown"))
             entries = raw.get("queries", [])

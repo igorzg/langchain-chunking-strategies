@@ -58,3 +58,67 @@ def test_pdf_parser_extracts_text_from_corpus_pdf():
     assert doc.metadata["parser"] == "PdfFileParser"
     assert "Acme Metrics Support SLA" in doc.page_content
     assert "one hour" in doc.page_content
+
+
+def test_registry_picks_csv_parser_for_csv_and_tsv(tmp_path):
+    from chunking_core import CsvFileParser
+
+    registry = ParserRegistry.default()
+    assert isinstance(registry.for_path(tmp_path / "a.csv"), CsvFileParser)
+    assert isinstance(registry.for_path(tmp_path / "a.tsv"), CsvFileParser)
+
+
+def test_registry_picks_docx_parser_for_docx(tmp_path):
+    from chunking_core import DocxFileParser
+
+    registry = ParserRegistry.default()
+    assert isinstance(registry.for_path(tmp_path / "a.docx"), DocxFileParser)
+
+
+def test_csv_parser_turns_rows_into_records(tmp_path):
+    from chunking_core import CsvFileParser
+
+    path = tmp_path / "events.csv"
+    path.write_text("id,customer,event\n1001,Acme,invoice.created\n1002,Globex,refund.issued\n", encoding="utf-8")
+    text = CsvFileParser().parse(path)
+    assert "# events.csv" in text
+    assert "id: 1001; customer: Acme; event: invoice.created" in text
+    assert "id: 1002; customer: Globex; event: refund.issued" in text
+
+
+def test_csv_parser_tsv_uses_tab(tmp_path):
+    from chunking_core import CsvFileParser
+
+    path = tmp_path / "data.tsv"
+    path.write_text("name\tstock\nPrinter\t37\n", encoding="utf-8")
+    text = CsvFileParser(delimiter="\t").parse(path)
+    assert "name: Printer; stock: 37" in text
+
+
+def test_csv_parser_handles_empty_file(tmp_path):
+    from chunking_core import CsvFileParser
+
+    path = tmp_path / "empty.csv"
+    path.write_text("", encoding="utf-8")
+    assert CsvFileParser().parse(path) == ""
+
+
+def test_docx_parser_reads_paragraphs():
+    from chunking_core import BenchmarkDataset, Corpus
+
+    docs = Corpus(BenchmarkDataset.open("formats")).load(kinds=["docx"])
+    assert len(docs) == 1
+    doc = docs[0]
+    assert doc.metadata["parser"] == "DocxFileParser"
+    assert "Severity one incidents are acknowledged within fifteen minutes." in doc.page_content
+
+
+def test_docx_parser_rejects_non_zip(tmp_path):
+    from chunking_core import DocxFileParser
+
+    path = tmp_path / "broken.docx"
+    path.write_bytes(b"not a zip")
+    import pytest as _pytest
+
+    with _pytest.raises(Exception):
+        DocxFileParser().parse(path)

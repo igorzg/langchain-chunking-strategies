@@ -1,13 +1,13 @@
 """Integrity checks for the versioned evaluation dataset."""
 
-import json
 from collections import Counter
 from pathlib import Path
 
 from chunking_core import Corpus, Evaluator
+from chunking_core.configfile import ConfigFile
 
 ROOT = Path(__file__).resolve().parents[1]
-QUERIES = ROOT / "datasets" / "demo" / "queries.json"
+QUERIES = ROOT / "datasets" / "demo" / "queries.yaml"
 CORPUS_DIR = ROOT / "datasets" / "demo" / "documents"
 
 ALLOWED_DIFFICULTY = {"easy", "medium", "hard"}
@@ -15,7 +15,7 @@ ALLOWED_SPLITS = {"train", "dev", "test"}
 
 
 def load_dataset():
-    return json.loads(QUERIES.read_text(encoding="utf-8"))
+    return ConfigFile.read(QUERIES)
 
 
 def corpus_kinds():

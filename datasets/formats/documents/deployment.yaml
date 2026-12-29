@@ -1,0 +1,5 @@
+service: checkout
+replicas: 4
+region: eu-central-1
+timeout_seconds: 30
+owner: payments-team

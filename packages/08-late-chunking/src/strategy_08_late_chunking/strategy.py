@@ -108,6 +108,11 @@ class LateChunkingStrategy(ChunkingStrategy):
         the tokens the model produced for a *different* string, which is the
         whole trick behind late chunking.
 
+        Documents longer than the model's position limit (512 tokens for
+        all-MiniLM-L6-v2) are encoded in windows that each fit, and the
+        window-local offsets are shifted back to document coordinates so a
+        chunk span still maps onto the right token vectors.
+
         Args:
             model: The transformer model.
             tokenizer: Its matching tokenizer.
@@ -119,13 +124,39 @@ class LateChunkingStrategy(ChunkingStrategy):
             ``vectors`` is ``(n_tokens, dim)``. Special and padding tokens,
             which carry a zero-width offset, are removed from both.
         """
-        encoded = tokenizer(text, return_offsets_mapping=True, return_tensors="pt", truncation=False)
-        offsets = encoded.pop("offset_mapping")[0].numpy()
-        with torch.no_grad():
-            outputs = model(**encoded)
-        vectors = outputs.last_hidden_state[0].numpy()
-        real = offsets[:, 1] > offsets[:, 0]
-        return offsets[real], vectors[real]
+        max_length = int(getattr(model.config, "max_position_embeddings", 512))
+        window = max(1, max_length - 2)  # leave room for [CLS] and [SEP]
+
+        tokenized = tokenizer(
+            text, return_offsets_mapping=True, add_special_tokens=False, truncation=False
+        )
+        all_offsets = tokenized["offset_mapping"]
+        if not all_offsets:
+            return np.empty((0, 2), dtype=np.int64), np.empty((0, 0), dtype=np.float32)
+
+        offsets_parts: list[np.ndarray] = []
+        vectors_parts: list[np.ndarray] = []
+        for start in range(0, len(all_offsets), window):
+            piece_offsets = all_offsets[start : start + window]
+            char_start = piece_offsets[0][0]
+            char_end = piece_offsets[-1][1]
+            piece = text[char_start:char_end]
+            encoded = tokenizer(
+                piece,
+                return_offsets_mapping=True,
+                return_tensors="pt",
+                truncation=True,
+                max_length=max_length,
+            )
+            offsets = encoded.pop("offset_mapping")[0].numpy() + char_start
+            with torch.no_grad():
+                outputs = model(**encoded)
+            vectors = outputs.last_hidden_state[0].numpy()
+            real = offsets[:, 1] > offsets[:, 0]
+            offsets_parts.append(offsets[real])
+            vectors_parts.append(vectors[real])
+
+        return np.concatenate(offsets_parts), np.concatenate(vectors_parts)
 
     @staticmethod
     def mean_pool(vectors: np.ndarray) -> np.ndarray:

@@ -1,0 +1,221 @@
+schema: chunking-eval
+version: 1.0.0
+name: formats
+provenance: Synthetic documents written for this repository; relevance labels are deterministic span matches, not human judgments.
+queries:
+- query_id: events-test-001
+  question: Which customer had a payment fail?
+  kind: csv
+  document_type: csv
+  difficulty: easy
+  category: factual
+  split: test
+  relevant_passages:
+  - text: 'event: payment.failed'
+    grade: 3
+    id: events-test-001-p1
+  expected_answer: Acme Metrics
+  answer_sources:
+  - events.csv
+  relevant_passage_ids:
+  - events-test-001-p1
+  source_document_ids:
+  - events.csv
+- query_id: events-test-002
+  question: What amount was paid on invoice 1004?
+  kind: csv
+  document_type: csv
+  difficulty: medium
+  category: tabular
+  split: test
+  relevant_passages:
+  - text: 'amount_eur: 512.50'
+    grade: 3
+    id: events-test-002-p1
+  expected_answer: 512.50 EUR
+  answer_sources:
+  - events.csv
+  relevant_passage_ids:
+  - events-test-002-p1
+  source_document_ids:
+  - events.csv
+- query_id: deployment-dev-001
+  question: How many replicas does the checkout service run?
+  kind: yaml
+  document_type: yaml
+  difficulty: easy
+  category: factual
+  split: dev
+  relevant_passages:
+  - text: 'replicas: 4'
+    grade: 3
+    id: deployment-dev-001-p1
+  expected_answer: '4'
+  answer_sources:
+  - deployment.yaml
+  relevant_passage_ids:
+  - deployment-dev-001-p1
+  source_document_ids:
+  - deployment.yaml
+- query_id: deployment-test-002
+  question: What timeout does the checkout service use?
+  kind: yaml
+  document_type: yaml
+  difficulty: easy
+  category: factual
+  split: test
+  relevant_passages:
+  - text: 'timeout_seconds: 30'
+    grade: 3
+    id: deployment-test-002-p1
+  expected_answer: 30 seconds
+  answer_sources:
+  - deployment.yaml
+  relevant_passage_ids:
+  - deployment-test-002-p1
+  source_document_ids:
+  - deployment.yaml
+- query_id: inventory-test-001
+  question: How many Thermal Printer units are in stock?
+  kind: xml
+  document_type: xml
+  difficulty: medium
+  category: tabular
+  split: test
+  relevant_passages:
+  - text: <stock>37</stock>
+    grade: 3
+    id: inventory-test-001-p1
+  expected_answer: '37'
+  answer_sources:
+  - inventory.xml
+  relevant_passage_ids:
+  - inventory-test-001-p1
+  source_document_ids:
+  - inventory.xml
+- query_id: inventory-dev-002
+  question: Which warehouse holds the Barcode Scanner?
+  kind: xml
+  document_type: xml
+  difficulty: easy
+  category: factual
+  split: dev
+  relevant_passages:
+  - text: <warehouse>Munich</warehouse>
+    grade: 3
+    id: inventory-dev-002-p1
+  expected_answer: Munich
+  answer_sources:
+  - inventory.xml
+  relevant_passage_ids:
+  - inventory-dev-002-p1
+  source_document_ids:
+  - inventory.xml
+- query_id: policy-test-001
+  question: How fast are severity one incidents acknowledged?
+  kind: docx
+  document_type: docx
+  difficulty: medium
+  category: factual
+  split: test
+  relevant_passages:
+  - text: acknowledged within fifteen minutes
+    grade: 3
+    id: policy-test-001-p1
+  expected_answer: within fifteen minutes
+  answer_sources:
+  - policy.docx
+  relevant_passage_ids:
+  - policy-test-001-p1
+  source_document_ids:
+  - policy.docx
+- query_id: policy-dev-002
+  question: What approval do large refunds require?
+  kind: docx
+  document_type: docx
+  difficulty: medium
+  category: factual
+  split: dev
+  relevant_passages:
+  - text: require approval from the finance lead
+    grade: 3
+    id: policy-dev-002-p1
+  expected_answer: approval from the finance lead
+  answer_sources:
+  - policy.docx
+  relevant_passage_ids:
+  - policy-dev-002-p1
+  source_document_ids:
+  - policy.docx
+- query_id: notes-test-001
+  question: What did version 2.4 add?
+  kind: rst
+  document_type: rst
+  difficulty: easy
+  category: factual
+  split: test
+  relevant_passages:
+  - text: adds incremental indexing for the demo dataset
+    grade: 3
+    id: notes-test-001-p1
+  expected_answer: incremental indexing and YAML config
+  answer_sources:
+  - notes.rst
+  relevant_passage_ids:
+  - notes-test-001-p1
+  source_document_ids:
+  - notes.rst
+- query_id: notes-test-002
+  question: Which version introduced the hybrid retriever?
+  kind: rst
+  document_type: rst
+  difficulty: medium
+  category: factual
+  split: test
+  relevant_passages:
+  - text: introduced the PDF parser and the hybrid retriever
+    grade: 3
+    id: notes-test-002-p1
+  expected_answer: version 2.3
+  answer_sources:
+  - notes.rst
+  relevant_passage_ids:
+  - notes-test-002-p1
+  source_document_ids:
+  - notes.rst
+- query_id: config-test-001
+  question: How long is raw event data retained in the config?
+  kind: toml
+  document_type: toml
+  difficulty: easy
+  category: factual
+  split: test
+  relevant_passages:
+  - text: raw_days = 90
+    grade: 3
+    id: config-test-001-p1
+  expected_answer: 90 days
+  answer_sources:
+  - config.toml
+  relevant_passage_ids:
+  - config-test-001-p1
+  source_document_ids:
+  - config.toml
+- query_id: config-dev-002
+  question: Which alert channel is configured?
+  kind: toml
+  document_type: toml
+  difficulty: easy
+  category: factual
+  split: dev
+  relevant_passages:
+  - text: channel = "#ops-alerts"
+    grade: 3
+    id: config-dev-002-p1
+  expected_answer: '#ops-alerts'
+  answer_sources:
+  - config.toml
+  relevant_passage_ids:
+  - config-dev-002-p1
+  source_document_ids:
+  - config.toml

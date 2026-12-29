@@ -247,3 +247,140 @@ def test_validation_summary_text():
     assert ok.ok and "warning" in ok.summary()
     bad = DatasetValidation(errors=("e",))
     assert not bad.ok and "error" in bad.summary()
+
+
+# --- YAML config and document types --------------------------------------
+
+def test_demo_uses_yaml_config_files():
+    dataset = BenchmarkDataset.open("demo")
+    assert dataset.queries_path.suffix == ".yaml"
+    assert dataset.manifest_path.suffix == ".yaml"
+    assert not (dataset.root / "queries.json").exists()
+
+
+def test_config_resolution_prefers_yaml_over_json(tmp_path):
+    root = write_dataset(tmp_path / "both", manifest=False)
+    # add a yaml twin with a different version; yaml must win over the .json
+    (root / "queries.yaml").write_text(
+        "schema: chunking-eval\nversion: 3.0.0\nname: from-yaml\nqueries: []\n", encoding="utf-8"
+    )
+    dataset = BenchmarkDataset(root)
+    assert dataset.queries_path.name == "queries.yaml"
+    assert dataset.metadata().version == "3.0.0"
+    assert dataset.metadata().name == "from-yaml"
+
+
+def test_json_config_still_accepted_as_fallback(tmp_path):
+    root = write_dataset(tmp_path / "jsononly")
+    dataset = BenchmarkDataset(root)
+    assert dataset.queries_path.name == "queries.json"
+    assert len(dataset.load_queries()) == 1
+    assert dataset.validate().ok
+
+
+def test_formats_dataset_loads_all_document_types():
+    dataset = BenchmarkDataset.open("formats")
+    docs = dataset.load_documents()
+    kinds = {d.metadata["kind"] for d in docs}
+    assert kinds == {"csv", "yaml", "xml", "docx", "rst", "toml"}
+    assert len(docs) == 6
+    parsers = {d.metadata["source"]: d.metadata["parser"] for d in docs}
+    assert parsers["events.csv"] == "CsvFileParser"
+    assert parsers["policy.docx"] == "DocxFileParser"
+    assert parsers["deployment.yaml"] == "TextFileParser"
+
+
+def test_formats_dataset_validates_and_has_queries():
+    dataset = BenchmarkDataset.open("formats")
+    assert len(dataset.load_queries()) == 12
+    assert dataset.validate().ok, dataset.validate().errors
+
+
+def test_formats_dataset_is_listed_by_registry():
+    names = DatasetRegistry.names()
+    assert {"demo", "mini", "formats"} <= set(names)
+
+
+def test_suffix_kinds_cover_new_document_types():
+    from chunking_core.dataset import SUFFIX_KINDS
+
+    assert SUFFIX_KINDS[".docx"] == "docx"
+    assert SUFFIX_KINDS[".csv"] == "csv"
+    assert SUFFIX_KINDS[".tsv"] == "csv"
+    assert SUFFIX_KINDS[".yaml"] == "yaml"
+    assert SUFFIX_KINDS[".xml"] == "xml"
+    assert SUFFIX_KINDS[".rst"] == "rst"
+    assert SUFFIX_KINDS[".toml"] == "toml"
+    assert SUFFIX_KINDS[".js"] == "code"
+    assert SUFFIX_KINDS[".json"] == "json"
+
+
+def test_unknown_suffix_falls_back_to_text_kind(tmp_path):
+    (tmp_path / "documents").mkdir()
+    (tmp_path / "documents" / "notes.weird").write_text("hello", encoding="utf-8")
+    (tmp_path / "queries.json").write_text('{"queries": []}', encoding="utf-8")
+    docs = BenchmarkDataset(tmp_path).load_documents()
+    assert [d.metadata["kind"] for d in docs] == ["text"]
+
+
+# --- relevance.yaml wired into scoring ------------------------------------
+
+def test_external_relevance_overrides_grade_in_load_queries(tmp_path):
+    root = write_dataset(tmp_path / "ds", relevance={"q1": {"q1-p1": 1}})
+    dataset = BenchmarkDataset(root)
+    cases = dataset.load_queries()
+    assert cases[0].passages[0].grade == 1  # was 3 in queries.yaml
+
+
+def test_external_relevance_partial_override_keeps_other_grades(tmp_path):
+    root = write_dataset(
+        tmp_path / "ds",
+        passages=[
+            {"text": "due fourteen days after issuance", "grade": 3, "id": "q1-p1"},
+            {"text": "Invoices are due", "grade": 2, "id": "q1-p2"},
+        ],
+        relevance={"q1": {"q1-p1": 1}},
+    )
+    cases = BenchmarkDataset(root).load_queries()
+    assert [(p.id, p.grade) for p in cases[0].passages] == [("q1-p1", 1), ("q1-p2", 2)]
+
+
+def test_external_relevance_unknown_ids_do_not_break_loading(tmp_path):
+    root = write_dataset(
+        tmp_path / "ds",
+        relevance={"q1": {"unknown-p": 3}, "ghost": {"ghost-p": 1}},
+    )
+    cases = BenchmarkDataset(root).load_queries()
+    assert cases[0].passages[0].grade == 3  # unchanged
+    validation = BenchmarkDataset(root).validate()
+    assert validation.ok
+    assert any("unknown passage id" in w for w in validation.warnings)
+    assert any("unknown query_id" in w for w in validation.warnings)
+
+
+def test_external_relevance_changes_ndcg_score(tmp_path):
+    from chunking_core import Evaluator
+    from langchain_core.documents import Document
+
+    class Stub:
+        def invoke(self, question):
+            return [Document(page_content="Invoices are due fourteen days after issuance.")]
+
+    base = write_dataset(tmp_path / "base")
+    zero = write_dataset(tmp_path / "zero", relevance={"q1": {"q1-p1": 0}})
+    partial = write_dataset(tmp_path / "partial", relevance={"q1": {"q1-p1": 2}})
+
+    def score(root):
+        evaluator = Evaluator(dataset=BenchmarkDataset(root))
+        cases = evaluator.load()
+        return evaluator.score(Stub(), cases, k=5)
+
+    base_metrics = score(base)
+    zero_metrics = score(zero)
+    partial_metrics = score(partial)
+
+    assert base_metrics.ndcg == 1.0  # grade 3 at rank 1 -> dcg == idcg
+    assert zero_metrics.ndcg == 0.0  # grade 0 -> no gain
+    assert partial_metrics.ndcg == 1.0  # single passage: grade cancels out
+    assert zero_metrics.details[0]["ndcg"] == 0.0
+    assert base_metrics.details[0]["ndcg"] == 1.0

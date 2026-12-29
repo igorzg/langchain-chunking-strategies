@@ -1,0 +1,14 @@
+name: formats
+version: 1.0.0
+schema: chunking-eval
+license: MIT
+purpose: demo
+description: One document per format (csv, yaml, xml, docx, rst, toml) to show the supported document types.
+provenance: Synthetic documents written for this repository; relevance labels are deterministic span matches, not human judgments.
+kinds:
+  events.csv: csv
+  deployment.yaml: yaml
+  inventory.xml: xml
+  policy.docx: docx
+  notes.rst: rst
+  config.toml: toml

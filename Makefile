@@ -42,7 +42,7 @@ help:
 	@echo "  make rag-eval-llm  end-to-end RAG eval with a real chat model as generator and judge"
 	@echo "  make report    robustness breakdown + overall comparison of the latest run"
 	@echo "  make ablation  controlled ablation studies (size, overlap, rerank, parent, late)"
-	@echo "  make validate  LLM judge vs human labels (datasets/demo/annotations/human_labels.json)"
+	@echo "  make validate  LLM judge vs human labels (datasets/demo/annotations/human_labels.yaml)"
 	@echo "  make throughput  measure embedding throughput at several worker counts"
 	@echo "  make coverage  unit tests with a coverage report (fails under 80%)"
 	@echo "  make test-unit run the offline unit tests"
@@ -152,9 +152,9 @@ ablation: up
 throughput: up
 	@$(UV) run chunking-throughput
 
-# Compare LLM judge verdicts with human labels (datasets/demo/annotations/human_labels.json).
+# Compare LLM judge verdicts with human labels (datasets/demo/annotations/human_labels.yaml).
 validate:
-	@$(UV) run chunking-validate --rag-report runs/rag-llm.json --labels datasets/demo/annotations/human_labels.json
+	@$(UV) run chunking-validate --rag-report runs/rag-llm.json --labels datasets/demo/annotations/human_labels.yaml
 
 late:
 	@$(UV) run $(LATE)

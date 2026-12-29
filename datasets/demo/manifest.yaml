@@ -1,0 +1,16 @@
+name: demo
+version: 2.5.0
+schema: chunking-eval
+license: MIT
+purpose: demo
+description: 'Built-in synthetic demo corpus: 8 documents, 134 queries, 8 corpus kinds.'
+provenance: Synthetic documents written for this repository. Relevance labels are deterministic span matches with seeded grades (primary=3, supporting=2), not human judgments.
+kinds:
+  handbook.md: markdown
+  billing.py: python
+  page.html: html
+  records.json: json
+  support_notes.txt: prose
+  contract.txt: longform
+  platform_faq.pdf: pdf
+  retrieval_guide.pdf: guide

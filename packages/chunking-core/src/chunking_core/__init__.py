@@ -41,7 +41,15 @@ from .operational import (
     TimedRetriever,
 )
 from .pipeline import RetrievalPipeline
-from .parsers import DocumentParser, ParserRegistry, PdfFileParser, TextFileParser
+from .configfile import ConfigFile
+from .parsers import (
+    CsvFileParser,
+    DocumentParser,
+    DocxFileParser,
+    ParserRegistry,
+    PdfFileParser,
+    TextFileParser,
+)
 from .performance import (
     BatchWriter,
     EmbeddingCache,
@@ -127,6 +135,9 @@ __all__ = [
     "BenchmarkDataset",
     "PROFILES",
     "TextFileParser",
+    "ConfigFile",
+    "CsvFileParser",
+    "DocxFileParser",
     "PdfFileParser",
     "ParserRegistry",
     "DocumentParser",

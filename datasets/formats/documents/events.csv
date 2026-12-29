@@ -1,0 +1,5 @@
+id,customer,event,amount_eur,occurred_at
+1001,Acme Metrics,invoice.created,199.00,2026-01-05
+1002,Northwind,refund.issued,-39.00,2026-01-07
+1003,Acme Metrics,payment.failed,0.00,2026-01-09
+1004,Globex,invoice.paid,512.50,2026-01-12

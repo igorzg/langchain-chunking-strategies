@@ -1,0 +1,7 @@
+[retention]
+raw_days = 90
+aggregated_years = 2
+
+[alerts]
+channel = "#ops-alerts"
+threshold_minutes = 15

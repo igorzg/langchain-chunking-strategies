@@ -198,3 +198,32 @@ def test_annotation_store_save_writes_source(tmp_path):
     store.save()
     saved = json.loads(path.read_text(encoding="utf-8"))
     assert saved["source"] == "human"
+
+
+def test_annotation_store_saves_yaml_and_reloads(tmp_path):
+    path = tmp_path / "human_labels.yaml"
+    store = AnnotationStore(path)
+    store.set_grade("q1", "p1", 2)
+    store.set_verdict("q1", "faithfulness", 4)
+    store.save()
+    text = path.read_text(encoding="utf-8")
+    assert "grades:" in text and "verdicts:" in text
+    reloaded = AnnotationStore(path)
+    assert reloaded.grades == {"q1": {"p1": 2}}
+    assert reloaded.verdicts == {"q1": {"faithfulness": 4}}
+    assert reloaded.source == "human"
+
+
+def test_label_drafts_write_yaml(tmp_path):
+    from chunking_core import LabelDrafts
+
+    dpath = tmp_path / "queries.yaml"
+    dpath.write_text(
+        "queries:\n- query_id: q1\n  relevant_passages:\n  - id: q1-p1\n    text: a\n    grade: 3\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "draft.yaml"
+    LabelDrafts.write(out, dpath)
+    text = out.read_text(encoding="utf-8")
+    assert "source: model-drafted" in text
+    assert "q1-p1: 3" in text

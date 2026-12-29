@@ -6,20 +6,26 @@ labels, an applier that writes human grades into the dataset, and an agreement
 report that compares LLM verdicts with human ones. It does not invent labels;
 until a human fills them, the dataset provenance stays "seeded".
 
-Labels file shape (JSON)::
+Labels file shape (YAML)::
 
-    {
-      "grades":  {"<query_id>": {"<passage_id>": 3, ...}, ...},
-      "verdicts": {"<query_id>": {"faithfulness": 5, "completeness": 4, "relevance": 5}, ...}
-    }
+    source: human
+    grades:
+      <query_id>:
+        <passage_id>: 3
+    verdicts:
+      <query_id>:
+        faithfulness: 5
+        completeness: 4
+        relevance: 5
 """
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from .configfile import ConfigFile
 
 VERDICT_DIMENSIONS: tuple[str, ...] = ("faithfulness", "completeness", "relevance")
 
@@ -44,7 +50,7 @@ class Agreement:
 
 
 class AnnotationStore:
-    """Stores relevance grades and judge verdicts in one JSON file.
+    """Stores relevance grades and judge verdicts in one YAML file.
 
     The file may carry a ``source`` field: ``"human"`` (default) for labels a
     person entered, or ``"model-drafted"`` for a draft produced by
@@ -52,7 +58,8 @@ class AnnotationStore:
     validator warns when it is asked to compare against one.
 
     Args:
-        path: JSON file. Missing file starts an empty store.
+        path: YAML file (JSON is also read by suffix). A missing file starts an
+            empty store.
     """
 
     def __init__(self, path: str | Path) -> None:
@@ -61,9 +68,9 @@ class AnnotationStore:
         self._verdicts: dict[str, dict[str, int]] = {}
         self._source = "human"
         if self.path.is_file():
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            self._grades = data.get("grades", {})
-            self._verdicts = data.get("verdicts", {})
+            data = ConfigFile.read(self.path) or {}
+            self._grades = data.get("grades", {}) or {}
+            self._verdicts = data.get("verdicts", {}) or {}
             self._source = data.get("source", "human")
 
     @property
@@ -96,14 +103,10 @@ class AnnotationStore:
         return {key: dict(value) for key, value in self._verdicts.items()}
 
     def save(self) -> None:
-        """Write the store back to its JSON file."""
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(
-            json.dumps(
-                {"source": self._source, "grades": self._grades, "verdicts": self._verdicts},
-                indent=2,
-            ),
-            encoding="utf-8",
+        """Write the store back to its file (YAML by suffix, JSON for .json)."""
+        ConfigFile.write(
+            {"source": self._source, "grades": self._grades, "verdicts": self._verdicts},
+            self.path,
         )
 
 
@@ -126,7 +129,7 @@ class RelevanceApplier:
             ``(dataset, counts)`` where counts has ``total``, ``graded`` (number
             of passages graded by a human) and ``queries`` (queries touched).
         """
-        dataset = json.loads(Path(dataset_path).read_text(encoding="utf-8"))
+        dataset = ConfigFile.read(dataset_path)
         grades = store.grades
         total = graded = 0
         queries_touched = 0
@@ -229,7 +232,7 @@ def llm_verdicts_from_report(report_path: str | Path) -> dict[str, dict[str, int
     Returns:
         query_id -> dimension -> score.
     """
-    data = json.loads(Path(report_path).read_text(encoding="utf-8"))
+    data = ConfigFile.read(report_path)
     details = data.get("details", {})
     if isinstance(details, dict) and details:
         rows = next(iter(details.values()))
@@ -278,7 +281,7 @@ class LabelDrafts:
         Returns:
             A dict with ``source``, ``note``, ``grades`` and ``verdicts``.
         """
-        dataset = json.loads(Path(dataset_path).read_text(encoding="utf-8"))
+        dataset = ConfigFile.read(dataset_path)
         grades: dict[str, dict[str, int]] = {}
         for query in dataset.get("queries", []):
             query_grades = {
@@ -297,7 +300,7 @@ class LabelDrafts:
             "note": (
                 "NOT human labels. Grades are the dataset's seeded grades and verdicts "
                 "are the LLM judge's own scores. Review each entry, correct it, and "
-                "copy the confirmed rows into datasets/demo/annotations/human_labels.json."
+                "copy the confirmed rows into datasets/demo/annotations/human_labels.yaml."
             ),
             "created_at": created_at or _utc_now(),
             "grades": grades,
@@ -312,9 +315,7 @@ class LabelDrafts:
     ) -> dict[str, Any]:
         """Write the draft payload to ``out_path`` and return it."""
         payload = LabelDrafts.build(dataset_path, report_path)
-        target = Path(out_path)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        ConfigFile.write(payload, out_path)
         return payload
 
 

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<catalog>
+  <item id="SKU-1042">
+    <name>Thermal Printer</name>
+    <stock>37</stock>
+    <warehouse>Hamburg</warehouse>
+  </item>
+  <item id="SKU-2087">
+    <name>Barcode Scanner</name>
+    <stock>12</stock>
+    <warehouse>Munich</warehouse>
+  </item>
+</catalog>

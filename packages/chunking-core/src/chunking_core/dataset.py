@@ -3,10 +3,14 @@
 Every dataset — including the built-in demo — uses one directory layout::
 
     datasets/<name>/
-      manifest.json        name, version, license, provenance, purpose, kinds
-      documents/           corpus files (md, py, html, json, pdf, txt)
-      queries.json         queries with graded relevant passages
-      relevance.json       optional external relevance grades
+      manifest.yaml        name, version, license, provenance, purpose, kinds
+      documents/           corpus files (md, py, html, json, yaml, csv, xml, pdf, docx, ...)
+      queries.yaml         queries with graded relevant passages
+      relevance.yaml       optional external relevance grades
+      annotations/         optional human label files (human_labels.yaml)
+
+Configuration is YAML (``.json`` is still read as a fallback); the files under
+``documents/`` are content and keep their own format.
 
 ``BenchmarkDataset`` is the only way documents and queries are loaded; the same
 benchmark engine runs on any dataset directory without code changes::
@@ -26,27 +30,58 @@ from __future__ import annotations
 import json
 import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, ClassVar
 
 from langchain_core.documents import Document
 
+from .configfile import ConfigFile
 from .evaluate import EvaluationCase, RelevantPassage
 from .parsers import ParserRegistry
 
 _WHITESPACE = re.compile(r"\s+")
 
-#: file suffix -> kind tag for datasets that do not declare a kind map in the manifest
+#: file suffix -> kind tag for datasets that do not declare a kind map in the manifest.
+#: Binary formats (pdf, docx) are parsed by ParserRegistry; structured text
+#: formats (csv, json, yaml, xml) get their own kind; unknown suffixes are "text".
 SUFFIX_KINDS: dict[str, str] = {
     ".md": "markdown",
     ".markdown": "markdown",
+    ".rst": "rst",
+    ".txt": "text",
+    ".log": "text",
     ".py": "python",
+    ".js": "code",
+    ".jsx": "code",
+    ".ts": "code",
+    ".tsx": "code",
+    ".java": "code",
+    ".go": "code",
+    ".rs": "code",
+    ".rb": "code",
+    ".c": "code",
+    ".h": "code",
+    ".cpp": "code",
+    ".hpp": "code",
+    ".sh": "code",
+    ".sql": "code",
     ".html": "html",
     ".htm": "html",
+    ".xml": "xml",
     ".json": "json",
+    ".jsonl": "json",
+    ".yaml": "yaml",
+    ".yml": "yaml",
+    ".csv": "csv",
+    ".tsv": "csv",
+    ".toml": "toml",
+    ".ini": "ini",
+    ".cfg": "ini",
+    ".tex": "tex",
+    ".org": "org",
     ".pdf": "pdf",
-    ".txt": "text",
+    ".docx": "docx",
 }
 
 
@@ -172,9 +207,10 @@ class BenchmarkDataset:
     Args:
         root: Dataset directory.
         documents_dir: Directory name holding the documents (under ``root``).
-        queries_file: Queries file name (under ``root``).
-        manifest_file: Manifest file name (under ``root``).
-        relevance_file: Optional external relevance file name (under ``root``).
+        queries_file: Queries file name (under ``root``); ``queries.yaml`` by
+            default, falling back to ``queries.yml`` and ``queries.json``.
+        manifest_file: Manifest file name (under ``root``), same resolution.
+        relevance_file: Optional external relevance file name, same resolution.
     """
 
     def __init__(
@@ -182,9 +218,9 @@ class BenchmarkDataset:
         root: str | Path,
         *,
         documents_dir: str = "documents",
-        queries_file: str = "queries.json",
-        manifest_file: str = "manifest.json",
-        relevance_file: str = "relevance.json",
+        queries_file: str = "queries.yaml",
+        manifest_file: str = "manifest.yaml",
+        relevance_file: str = "relevance.yaml",
     ) -> None:
         self.root = Path(root).resolve()
         self._documents_dir = documents_dir
@@ -239,20 +275,27 @@ class BenchmarkDataset:
         """Directory holding the dataset documents."""
         return self.root / self._documents_dir
 
+    def _resolved(self, filename: str) -> Path:
+        """Resolve a config file name to ``.yaml``/``.yml``/``.json``."""
+        explicit = self.root / filename
+        if explicit.is_file():
+            return explicit
+        return ConfigFile.resolve(self.root, Path(filename).stem)
+
     @property
     def queries_path(self) -> Path:
-        """Path to the queries file."""
-        return self.root / self._queries_file
+        """Path to the queries file (``.yaml``, ``.yml`` or ``.json``)."""
+        return self._resolved(self._queries_file)
 
     @property
     def relevance_path(self) -> Path:
         """Path to the optional external relevance file."""
-        return self.root / self._relevance_file
+        return self._resolved(self._relevance_file)
 
     @property
     def manifest_path(self) -> Path:
         """Path to the optional manifest file."""
-        return self.root / self._manifest_file
+        return self._resolved(self._manifest_file)
 
     # ---- metadata -----------------------------------------------------------
 
@@ -260,10 +303,10 @@ class BenchmarkDataset:
         """Read the dataset's self-description (manifest, else queries header)."""
         manifest: dict[str, Any] = {}
         if self.manifest_path.is_file():
-            manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+            manifest = ConfigFile.read(self.manifest_path) or {}
         header: dict[str, Any] = {}
         if self.queries_path.is_file():
-            raw = json.loads(self.queries_path.read_text(encoding="utf-8"))
+            raw = ConfigFile.read(self.queries_path)
             if isinstance(raw, dict):
                 header = {k: v for k, v in raw.items() if k != "queries"}
         return DatasetMetadata(
@@ -319,10 +362,14 @@ class BenchmarkDataset:
         return documents
 
     def load_queries(self, split: str | None = None, kinds: list[str] | None = None) -> list[EvaluationCase]:
-        """Load evaluation cases from ``queries.json``.
+        """Load evaluation cases from ``queries.yaml``.
 
         Accepts the current schema (``relevant_passages`` with ``text``/``grade``/``id``)
         and the legacy flat list / ``passage(s)`` form.
+
+        When an external ``relevance.yaml`` is present, its grades override the
+        grades embedded in ``queries.yaml`` for the same ``(query_id, passage_id)``
+        pairs — so scoring (graded NDCG) uses the external labels.
 
         Args:
             split: Restrict to one split (``train``/``dev``/``test``). ``None`` loads all.
@@ -331,15 +378,46 @@ class BenchmarkDataset:
         Returns:
             The cases, in file order.
         """
-        raw = json.loads(self.queries_path.read_text(encoding="utf-8"))
+        raw = ConfigFile.read(self.queries_path)
         entries = raw.get("queries", []) if isinstance(raw, dict) else raw
         cases = [_case_from_item(item, index) for index, item in enumerate(entries, 1)]
+        cases = self._apply_external_relevance(cases)
         if kinds:
             wanted = {kind.lower() for kind in kinds}
             cases = [case for case in cases if case.kind in wanted]
         if split:
             cases = [case for case in cases if case.split == split]
         return cases
+
+    def _external_relevance(self) -> dict[str, dict[str, int]]:
+        """Read ``relevance.yaml`` as ``query_id -> passage_id -> grade``, or {}."""
+        if not self.relevance_path.is_file():
+            return {}
+        external = ConfigFile.read(self.relevance_path) or {}
+        return {
+            str(query_id): {str(passage_id): int(grade) for passage_id, grade in grades.items()}
+            for query_id, grades in external.items()
+        }
+
+    def _apply_external_relevance(self, cases: list[EvaluationCase]) -> list[EvaluationCase]:
+        """Override passage grades with the external relevance file, by passage id."""
+        external = self._external_relevance()
+        if not external:
+            return cases
+        merged: list[EvaluationCase] = []
+        for case in cases:
+            overrides = external.get(case.query_id)
+            if not overrides or not case.passages:
+                merged.append(case)
+                continue
+            passages = tuple(
+                replace(passage, grade=overrides.get(passage.id, passage.grade))
+                if passage.id in overrides
+                else passage
+                for passage in case.passages
+            )
+            merged.append(replace(case, passages=passages))
+        return merged
 
     def load_relevance(self) -> dict[str, dict[str, int]]:
         """Return graded relevance: ``query_id -> passage_id -> grade``.
@@ -353,7 +431,7 @@ class BenchmarkDataset:
         """
         grades: dict[str, dict[str, int]] = {}
         if self.queries_path.is_file():
-            raw = json.loads(self.queries_path.read_text(encoding="utf-8"))
+            raw = ConfigFile.read(self.queries_path)
             entries = raw.get("queries", []) if isinstance(raw, dict) else raw
             for item in entries:
                 qid = item.get("query_id", "")
@@ -366,7 +444,7 @@ class BenchmarkDataset:
                     if passage.get("id")
                 }
         if self.relevance_path.is_file():
-            external = json.loads(self.relevance_path.read_text(encoding="utf-8"))
+            external = ConfigFile.read(self.relevance_path) or {}
             for qid, passage_grades in external.items():
                 grades.setdefault(qid, {}).update(
                     {str(pid): int(grade) for pid, grade in passage_grades.items()}
@@ -383,7 +461,8 @@ class BenchmarkDataset:
         in no document of its kind, unknown split.
 
         Warnings: a query with no expected answer, a query kind with no
-        documents, a missing manifest.
+        documents, a missing manifest, a ``relevance.yaml`` entry naming an
+        unknown query or passage id.
         """
         errors: list[str] = []
         warnings: list[str] = []
@@ -393,7 +472,7 @@ class BenchmarkDataset:
         if not self.documents_directory.is_dir():
             errors.append(f"documents directory missing: {self.documents_directory}")
         if not self.manifest_path.is_file():
-            warnings.append("no manifest.json: licence and provenance come from the queries header")
+            warnings.append("no manifest.yaml: licence and provenance come from the queries header")
 
         documents = self.load_documents()
         if not documents:
@@ -409,7 +488,7 @@ class BenchmarkDataset:
             if source:
                 by_source[source] = normalized
 
-        raw = json.loads(self.queries_path.read_text(encoding="utf-8"))
+        raw = ConfigFile.read(self.queries_path)
         entries = raw.get("queries", []) if isinstance(raw, dict) else raw
         if not entries:
             errors.append("no queries in queries file")
@@ -462,6 +541,20 @@ class BenchmarkDataset:
                     where = ", ".join(sources) if sources else f"{kind} documents"
                     errors.append(f"{qid}: passage not found in {where}: {text[:60]!r}")
 
+        external = self._external_relevance()
+        if external:
+            known_ids = {passage.get("id") for item in entries for passage in (item.get("relevant_passages") or []) if isinstance(passage, dict)}
+            known_queries = {item.get("query_id") for item in entries}
+            for query_id, grades in external.items():
+                if query_id not in known_queries:
+                    warnings.append(f"relevance.yaml: unknown query_id {query_id!r}")
+                    continue
+                for passage_id in grades:
+                    if passage_id not in known_ids:
+                        warnings.append(
+                            f"relevance.yaml: {query_id}: unknown passage id {passage_id!r}"
+                        )
+
         return DatasetValidation(errors=tuple(errors), warnings=tuple(warnings))
 
 
@@ -508,9 +601,17 @@ def _find_dataset_dir(name: str) -> Path | None:
         anchor = start if start.is_dir() else start.parent
         for parent in (anchor, *anchor.parents):
             candidate = parent / "datasets" / name
-            if (candidate / "queries.json").is_file():
+            if _has_queries(candidate):
                 return candidate
     return None
+
+
+def _has_queries(directory: Path) -> bool:
+    """True when a dataset directory has a queries file (yaml, yml or json)."""
+    for suffix in (".yaml", ".yml", ".json"):
+        if (directory / f"queries{suffix}").is_file():
+            return True
+    return False
 
 
 class DatasetRegistry:
@@ -539,7 +640,7 @@ class DatasetRegistry:
             sorted(
                 candidate.name
                 for candidate in root.iterdir()
-                if candidate.is_dir() and (candidate / "queries.json").is_file()
+                if candidate.is_dir() and _has_queries(candidate)
             )
         )
 

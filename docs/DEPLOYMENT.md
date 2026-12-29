@@ -61,7 +61,7 @@ size, unknown split/mode) before any work starts.
 
 ## Scaling beyond the sample corpus
 
-- Add documents to a dataset's `documents/` directory and matching queries to its `queries.json` — `datasets/demo/` is only the built-in example; copy it to `datasets/<name>/` and write a `manifest.json`
+- Add documents to a dataset's `documents/` directory (md, rst, txt, py, other code, html, xml, json, yaml, toml, ini, tex, org, pdf, docx, csv/tsv) and matching queries to its `queries.yaml` — `datasets/demo/` is only the built-in example; copy it to `datasets/<name>/` and write a `manifest.yaml`
   (every passage must appear in its corpus document — `tests/test_data.py`
   enforces it).
 - Replace the span-relevance labels with human judgements for a real benchmark.

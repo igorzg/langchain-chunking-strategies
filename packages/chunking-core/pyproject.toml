@@ -18,6 +18,8 @@ dependencies = [
     "httpx>=0.27",
     # For the PDF document parser (pure-Python PDF text extraction).
     "pypdf>=4.0",
+    # For YAML dataset configuration (manifest, queries, relevance, labels).
+    "pyyaml>=6.0",
 ]
 
 [project.scripts]
