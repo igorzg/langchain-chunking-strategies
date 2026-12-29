@@ -20,8 +20,8 @@ Shape:
 Then:
 
 ```bash
-uv run chunking-validate --rag-report data/runs/rag-llm.json --labels data/annotations/human_labels.json
-uv run chunking-validate --apply-grades --labels data/annotations/human_labels.json --out /tmp/annotated.json
+uv run chunking-validate --rag-report runs/rag-llm.json --labels datasets/demo/annotations/human_labels.json
+uv run chunking-validate --apply-grades --labels datasets/demo/annotations/human_labels.json --out /tmp/annotated.json
 ```
 
 ## Draft
@@ -34,5 +34,5 @@ against it is circular. Review a draft, correct it, and copy confirmed rows into
 
 ```bash
 uv run chunking-validate --write-draft /tmp/draft_labels.json \
-    --dataset data/eval/queries.json --rag-report data/runs/rag-llm.json
+    --dataset datasets/demo/queries.json --rag-report runs/rag-llm.json
 ```

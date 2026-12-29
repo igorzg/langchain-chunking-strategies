@@ -22,6 +22,7 @@ Each example has two modes:
 - [Documentation](#documentation)
 - [Setup](#setup)
 - [Running an example](#running-an-example)
+- [Datasets and profiles](#datasets-and-profiles)
 - [Scoring](#scoring)
 - [Common benchmark](#common-benchmark)
 - [Run provenance and comparing runs](#run-provenance-and-comparing-runs)
@@ -43,9 +44,13 @@ Each example has two modes:
 ```
 pyproject.toml            uv workspace root (not a package)
 docker-compose.yml        Qdrant + Ollama for the end-to-end modes
-data/corpus/              the demo corpus, one file per format
-data/eval/queries.json    versioned dataset: 134 queries, train/dev/test splits
-data/runs/                persisted benchmark runs (json + csv) + RAG reports
+datasets/demo/            the built-in demo dataset:
+  manifest.json             name, version, license, purpose, provenance, kinds
+  documents/                the demo corpus, one file per format
+  queries.json              134 queries, train/dev/test splits
+  annotations/              human labels template
+datasets/mini/            minimal example dataset (1 document, 3 queries)
+runs/                     persisted benchmark runs (json + csv) + RAG reports
 docs/                     ARCHITECTURE, METHODOLOGY, MIGRATION, DEPLOYMENT
 
 packages/
@@ -58,6 +63,7 @@ packages/
       evaluate.py             Evaluator, EvaluationCase, RelevantPassage, RetrievalMetrics
       context_quality.py      ContextQualityScorer — redundancy, diversity, efficiency
       parsers.py              DocumentParser, TextFileParser, PdfFileParser, ParserRegistry
+      dataset.py              BenchmarkDataset, DatasetRegistry, BenchmarkProfile, PROFILES, scope_lines
       performance.py          EmbeddingCache, ParallelEmbedder, BatchWriter, IncrementalIndexer, LazyChunker
       annotation.py           AnnotationStore, RelevanceApplier, JudgeAgreement
       hybrid.py               BM25Index, HybridRetriever — dense + sparse RRF fusion
@@ -118,7 +124,7 @@ example is a subclass that only says how it chunks:
 | Class | Role |
 |---|---|
 | `ChunkingStrategy` | abstract base: owns corpus loading, reporting, indexing and scoring; subclasses implement `split()` |
-| `Corpus` | resolves `data/corpus` and loads documents, filtered by kind |
+| `Corpus` | resolves `datasets/demo/documents` and loads documents, filtered by kind |
 | `EmbeddingProvider` / `OllamaEmbeddingProvider` | the embedding seam |
 | `VectorStore` / `QdrantStore` | the storage seam: `add`, `retriever`, `drop` |
 | `RetrievalPipeline` | wires a store to the evaluator |
@@ -228,6 +234,7 @@ Other targets:
 | `make ablation` | controlled ablations: chunk size, overlap, rerank, parent, late vs standard |
 | `make coverage` | unit tests with a coverage report (fails under 80%) |
 | `make chunk` | run all strategies in chunk-only mode. **No Docker needed.** |
+| `make datasets` | list and validate the datasets |
 | `make sweep` | the chunk-size / overlap tuning sweep (dev split) |
 | `make late` | the late-chunking example only |
 | `make down` | stop the services, keep their data |
@@ -263,13 +270,45 @@ uv run strategy-07-parent-document --parent-chunk-size 3000
 ```
 
 Every example accepts `--kinds` to pick corpus documents (`markdown python html json
-prose longform`), `--corpus` to point elsewhere, `--collection` to choose a Qdrant
-collection, `--k` for how many chunks to retrieve, `--split train|dev|test` to score one
-evaluation split, and `--no-reset` to reuse an existing collection.
+prose longform pdf guide`), `--dataset` to pick a benchmark dataset (name or path;
+default demo), `--collection` to choose a Qdrant collection, `--k` for how many chunks
+to retrieve, `--split train|dev|test` to score one evaluation split, and `--no-reset`
+to reuse an existing collection.
+
+## Datasets and profiles
+
+The dataset is a first-class, switchable object (`chunking_core.dataset.BenchmarkDataset`):
+documents, queries, optional relevance labels and a manifest. The same engine, metrics,
+ablations and reports run on any dataset directory with **no code changes**.
+
+```bash
+uv run chunking-datasets --validate                 # demo + every datasets/<name>/
+uv run chunking-benchmark --dataset mini --profile demo
+CHUNKING_DATASET=mini uv run strategy-02-recursive --mode index
+```
+
+- **One layout for every dataset** — `datasets/<name>/` with `manifest.json` (name,
+  version, license, purpose, provenance, `kinds`), `documents/`, `queries.json`,
+  optional `relevance.json`. The built-in `datasets/demo/` (8 documents, 134 queries,
+  MIT, purpose `demo`) is the default and the reference implementation;
+  `datasets/mini/` is a minimal example (1 document, 3 queries) that runs through the
+  same benchmark. See [`datasets/README.md`](datasets/README.md).
+- **`BenchmarkDataset` API** — `load_documents()`, `load_queries(split)`,
+  `load_relevance()`, `validate()`, `metadata()`. `Corpus(dataset)` and
+  `Evaluator(dataset=dataset)` are the only loaders; `DatasetRegistry` lists and opens
+  datasets. There is no second corpus/eval path.
+- **Validation** — errors block (missing files, duplicate query ids/questions/passage
+  ids, a passage found in no document); warnings do not (no expected answer, unknown
+  kind, missing manifest). `chunking-datasets --validate` runs it.
+- **Profiles** — what a run may claim: `demo` (illustrative, generalization not
+  established), `development` (tuning, `dev` split), `research` (comparative, repeats
+  default 3). Every run prints a scope header naming the dataset, version, query count,
+  profile and claim; runs record `profile` and dataset `name`/`purpose`, and
+  `chunking-report` repeats the scope line.
 
 ## Scoring
 
-`data/eval/queries.json` is a **versioned** dataset (v2.5.0; `schema`/`version`/
+`datasets/demo/queries.json` is a **versioned** dataset (v2.5.0; `schema`/`version`/
 `provenance`) of 134 queries, each carrying graded relevant passages plus provenance:
 `query_id`, `difficulty`, `category`, `document_type`, `expected_answer`,
 `answer_sources`, `source_document_ids`, `relevant_passage_ids` (passages have stable
@@ -358,11 +397,11 @@ their caveats are stated above instead of hidden.
 
 ## Run provenance and comparing runs
 
-Every benchmark run is persisted with full provenance under `data/runs/`:
+Every benchmark run is persisted with full provenance under `runs/`:
 
 ```
-data/runs/<run_id>.json   full record: dataset fingerprint, env, config, raw per-query results
-data/runs/<run_id>.csv    one row per strategy and depth, for spreadsheets
+runs/<run_id>.json   full record: dataset fingerprint, env, config, raw per-query results
+runs/<run_id>.csv    one row per strategy and depth, for spreadsheets
 ```
 
 A run record (`ExperimentRun`) contains:
@@ -437,7 +476,7 @@ gold evidence.
 ```bash
 make rag-eval
 # or
-uv run chunking-rag-eval --split test --k 5 --json data/runs/rag.json
+uv run chunking-rag-eval --split test --k 5 --json runs/rag.json
 ```
 
 **By default, generation is a deterministic extractive baseline and the judge is lexical.**
@@ -455,7 +494,7 @@ A real generative model can take either role:
 docker exec chunking-ollama ollama pull qwen2.5:3b          # once, ~1.9 GB
 make rag-eval-llm
 # == uv run chunking-rag-eval --generator model --judge llm --provider ollama \
-#      --chat-model qwen2.5:3b --json data/runs/rag-llm.json
+#      --chat-model qwen2.5:3b --json runs/rag-llm.json
 ```
 
 `ChatAnswerGenerator` answers grounded on the numbered evidence and cites the numbers it
@@ -548,7 +587,7 @@ The lexical metrics on the *same* answers (computed in the same pass) gave
 `answer_correctness` from 25.8% (Structured) to 45.3% (Parent document), and
 `faithfulness` from 62.2% to 85.9% — the deterministically-measured, model-free view of
 the same generated answers. Full per-query details (answer text, citations, verdict) are
-written to `data/runs/rag-llm.json` when you run `make rag-eval-llm` — the directory is
+written to `runs/rag-llm.json` when you run `make rag-eval-llm` — the directory is
 gitignored (generated, machine-specific), so it is not shipped in the repository.
 
 **How far to trust this.** These are a 3B model's self-reported scores, not ground truth:
@@ -703,13 +742,13 @@ Measured: a second run over a checkpointed benchmark took ~1 s instead of ~31 s.
 ## Human labels and judge validation
 
 The dataset grades are seeded and the LLM judge is unvalidated until a human fills
-`data/annotations/human_labels.json`:
+`datasets/demo/annotations/human_labels.json`:
 
 ```bash
 make validate
-# == uv run chunking-validate --rag-report data/runs/rag-llm.json \
-#        --labels data/annotations/human_labels.json
-uv run chunking-validate --apply-grades --labels data/annotations/human_labels.json \
+# == uv run chunking-validate --rag-report runs/rag-llm.json \
+#        --labels datasets/demo/annotations/human_labels.json
+uv run chunking-validate --apply-grades --labels datasets/demo/annotations/human_labels.json \
     --out /tmp/annotated.json
 ```
 
@@ -756,7 +795,7 @@ Anthropic chat, env/flag precedence, error paths), `context_quality`, `rerank`, 
 `logging`, `retrieval` metrics
 validation, and `benchmark.compare` / `benchmark.rag` / `benchmark.report` /
 `benchmark.ablation` CLI surfaces, plus the eight strategies' contracts and dataset
-integrity checks (every evidence passage must exist in a corpus document). 378 offline tests,
+integrity checks (every evidence passage must exist in a corpus document), `dataset` (directory layout, manifest, relevance overrides, validation, profiles, scope lines, CLI wiring). 396 offline tests,
 ~2.7s, **85% line coverage** (`make coverage`, fails under 80%), plus 7 live
 integration tests (`make test-integration`).
 

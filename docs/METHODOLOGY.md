@@ -1,8 +1,25 @@
 # Benchmark methodology
 
+## Datasets
+
+The dataset is a first-class object (`chunking_core.dataset.BenchmarkDataset`) with one
+layout for everything: `datasets/<name>/` with `manifest.json`, `documents/`,
+`queries.json` and an optional `relevance.json`. `datasets/demo/` is the built-in
+default; there is no separate corpus or eval path. The engine is dataset-agnostic: `Corpus.from_dataset` and
+`Evaluator(dataset=...)` take any `BenchmarkDataset`, and `chunking-benchmark` /
+`chunking-rag-eval` / `chunking-ablation` / `chunking-sweep` accept `--dataset`.
+
+Profiles state what a result may claim: `demo` (illustrative, generalization not
+established), `development` (tuning on `dev`), `research` (comparative, repeats default 3).
+Every run prints and records a scope line: dataset name, version, query count, profile.
+
+`BenchmarkDataset.validate()` checks file presence, unique ids, splits, and that every
+relevant passage occurs in its query's source documents; it returns errors (blocking)
+and warnings (non-blocking).
+
 ## Dataset
 
-`data/eval/queries.json` (schema `chunking-eval`, version `2.5.0`) holds 134
+`datasets/demo/queries.json` (schema `chunking-eval`, version `2.5.0`) holds 134
 queries over the six-file corpus. Each query carries:
 
 - `query_id`, `question`, `kind` (corpus document type), `document_type`
@@ -67,7 +84,7 @@ non-significant difference as "cannot tell", not "equal".
 `AnnotationStore` (grades 0–3, verdicts 0–5), a `RelevanceApplier` that writes
 human grades into the dataset, and `JudgeAgreement` (n, MAE, exact-match rate,
 Pearson r) comparing LLM verdicts with human ones. The labels file
-`data/annotations/human_labels.json` ships empty; `chunking-validate --write-draft
+`datasets/demo/annotations/human_labels.json` ships empty; `chunking-validate --write-draft
 <path>` can produce a `model-drafted` starting point for a reviewer (not shipped),
 but it is never accepted as human labels (the validator warns and calls it circular).
 

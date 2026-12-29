@@ -24,6 +24,7 @@ chunking-report = "benchmark.report:ReportCli.main"
 chunking-ablation = "benchmark.ablation:AblationCli.main"
 chunking-validate = "benchmark.validate:ValidateCli.main"
 chunking-throughput = "benchmark.throughput:ThroughputCli.main"
+chunking-datasets = "benchmark.datasets:DatasetsCli.main"
 
 [tool.uv.sources]
 chunking-core = { workspace = true }

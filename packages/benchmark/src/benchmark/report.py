@@ -23,7 +23,7 @@ from statistics import mean
 
 from chunking_core import ExperimentRun, RunStore
 
-DEFAULT_RUNS_DIR = "data/runs"
+DEFAULT_RUNS_DIR = "runs"
 
 BREAKDOWN_FIELDS: tuple[str, ...] = (
     "kind",
@@ -59,9 +59,12 @@ class RobustnessBreakdown:
         Length is the source document's character count: short (<1000),
         medium (1000-1800), long (>=1800).
         """
-        from chunking_core import Corpus
+        from chunking_core import BenchmarkDataset, Corpus
 
-        lengths = {doc.metadata["kind"]: len(doc.page_content) for doc in Corpus().load()}
+        lengths = {
+            doc.metadata["kind"]: len(doc.page_content)
+            for doc in Corpus(BenchmarkDataset.open()).load()
+        }
         return {kind: RobustnessBreakdown._length_bucket(size) for kind, size in lengths.items()}
 
     @staticmethod
@@ -280,8 +283,21 @@ class ReportBuilder:
     def _details(self, result) -> list[dict]:
         return result.details.get(self.k) or result.details.get(str(self.k)) or []
 
+    def print_scope(self) -> None:
+        """Print the run's dataset and profile scope (what its results may claim)."""
+        dataset = self.run.dataset
+        profile = self.run.config.profile or "demo"
+        name = getattr(dataset, "name", "") or dataset.path
+        purpose = getattr(dataset, "purpose", "") or "unspecified"
+        print(
+            f"scope: dataset {name} v{dataset.version} ({dataset.queries} queries)  "
+            f"profile={profile}  purpose={purpose}"
+        )
+        print("  Claims: see the profile's stated purpose; demo results are illustrative.\n")
+
     def print_robustness(self, fields: tuple[str, ...] = BREAKDOWN_FIELDS) -> None:
         """Print Report D: metric breakdown by the given metadata fields."""
+        self.print_scope()
         print(f"Report D — robustness breakdown (run {self.run.run_id}, k={self.k}):\n")
         for result in self.run.results:
             details = self._details(result)

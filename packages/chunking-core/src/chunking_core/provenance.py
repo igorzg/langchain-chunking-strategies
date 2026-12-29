@@ -102,21 +102,28 @@ class DatasetInfo:
         version: The dataset's declared version.
         sha256: SHA-256 of the dataset file, so an edited dataset is detected.
         queries: Number of queries in the dataset.
+        name: Dataset name (e.g. ``demo``).
+        purpose: Dataset purpose (``demo``, ``development``, ``research``).
     """
 
     path: str
     version: str
     sha256: str
     queries: int
+    name: str = ""
+    purpose: str = ""
 
     @classmethod
-    def from_file(cls, path: str | Path, query_count: int | None = None) -> "DatasetInfo":
-        """Build a fingerprint from the dataset file."""
+    def from_file(
+        cls, path: str | Path, query_count: int | None = None, *, name: str = "", purpose: str = ""
+    ) -> "DatasetInfo":
+        """Build a fingerprint from the queries file."""
         resolved = Path(path).resolve()
         raw = json.loads(resolved.read_text(encoding="utf-8"))
         if isinstance(raw, dict):
             version = str(raw.get("version", "unknown"))
             entries = raw.get("queries", [])
+            name = name or str(raw.get("name", ""))
         else:
             version = "unknown"
             entries = raw
@@ -125,6 +132,16 @@ class DatasetInfo:
             version=version,
             sha256=_sha256_of(resolved),
             queries=query_count if query_count is not None else len(entries),
+            name=name,
+            purpose=purpose,
+        )
+
+    @classmethod
+    def from_dataset(cls, dataset, query_count: int | None = None) -> "DatasetInfo":
+        """Fingerprint a :class:`~chunking_core.dataset.BenchmarkDataset`."""
+        meta = dataset.metadata()
+        return cls.from_file(
+            dataset.queries_path, query_count=query_count, name=meta.name, purpose=meta.purpose
         )
 
 
@@ -165,7 +182,9 @@ class ExperimentConfig:
         embedding_model: Embedding model identifier.
         embedding_provider: Provider kind that served the embeddings (ollama, openai-compatible).
         embedding_model_digest: Ollama digest of the embedding model, when known.
+        embedding_provider: Provider kind that served the embeddings.
         embedding_base_url: Embedding service endpoint.
+        profile: Benchmark profile name (demo, development, research).
         qdrant_url: Vector store endpoint.
         collection_prefix: Collection name prefix.
     """
@@ -181,6 +200,7 @@ class ExperimentConfig:
     collection_prefix: str
     embedding_model_digest: str = ""
     embedding_provider: str = ""
+    profile: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         """Return the configuration as a plain dict."""
@@ -196,6 +216,7 @@ class ExperimentConfig:
             "collection_prefix": self.collection_prefix,
             "embedding_model_digest": self.embedding_model_digest,
             "embedding_provider": self.embedding_provider,
+            "profile": self.profile,
         }
 
 
@@ -286,6 +307,8 @@ class ExperimentRun:
                 "version": self.dataset.version,
                 "sha256": self.dataset.sha256,
                 "queries": self.dataset.queries,
+                "name": self.dataset.name,
+                "purpose": self.dataset.purpose,
             },
             "environment": {
                 "python": self.environment.python,

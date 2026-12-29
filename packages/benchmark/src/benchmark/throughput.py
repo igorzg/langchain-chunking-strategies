@@ -16,7 +16,7 @@ from __future__ import annotations
 import argparse
 import time
 
-from chunking_core import Corpus, ParallelEmbedder, ProviderRegistry
+from chunking_core import BenchmarkDataset, Corpus, ParallelEmbedder, ProviderRegistry
 from chunking_core.strategy import ChunkingStrategy
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
@@ -45,7 +45,7 @@ class ThroughputRunner:
         self.texts = self._texts()
 
     def _texts(self) -> list[str]:
-        documents = Corpus().load(kinds=self.kinds)
+        documents = Corpus(BenchmarkDataset.open()).load(kinds=self.kinds)
         splitter = RecursiveCharacterTextSplitter(
             chunk_size=self.chunk_size,
             chunk_overlap=self.overlap,

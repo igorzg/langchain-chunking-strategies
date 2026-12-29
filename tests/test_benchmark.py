@@ -51,7 +51,7 @@ def test_runner_stores_configuration():
     assert runner.seed == 7
     assert runner.resamples == 100
     assert runner.save is True
-    assert runner.runs_dir == "data/runs"
+    assert runner.runs_dir == "runs"
 
 
 def test_cli_defaults():
@@ -61,7 +61,7 @@ def test_cli_defaults():
     assert args.ks == [5]
     assert args.resamples == 2000
     assert args.seed == 42
-    assert args.runs_dir == "data/runs"
+    assert args.runs_dir == "runs"
     assert args.no_save is False
 
 

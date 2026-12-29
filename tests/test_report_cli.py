@@ -143,7 +143,7 @@ def test_parse_weights():
 
 def test_cli_defaults():
     args = ReportCli()._parser.parse_args([])
-    assert args.runs_dir == "data/runs"
+    assert args.runs_dir == "runs"
     assert args.run is None
     assert args.k is None
     assert args.breakdown == "all"

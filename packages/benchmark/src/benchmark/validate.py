@@ -7,8 +7,8 @@ It can also write the dataset with human relevance grades applied.
 
 Usage::
 
-    uv run chunking-validate --rag-report data/runs/rag-llm.json --labels data/annotations/human_labels.json
-    uv run chunking-validate --apply-grades --dataset data/eval/queries.json --labels data/annotations/human_labels.json --out /tmp/annotated.json
+    uv run chunking-validate --rag-report runs/rag-llm.json --labels datasets/demo/annotations/human_labels.json
+    uv run chunking-validate --apply-grades --dataset datasets/demo/queries.json --labels datasets/demo/annotations/human_labels.json --out /tmp/annotated.json
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ class ValidateCli:
             default=None,
             help="write a model-drafted labels file to this path (not human labels)",
         )
-        self._parser.add_argument("--dataset", default="data/eval/queries.json")
+        self._parser.add_argument("--dataset", default=None, help="dataset name or path (default demo)")
         self._parser.add_argument("--out", default=None, help="where to write the grade-applied dataset")
 
     @classmethod
@@ -54,7 +54,8 @@ class ValidateCli:
         args = self._parser.parse_args()
 
         if args.write_draft:
-            payload = LabelDrafts.write(args.write_draft, args.dataset, args.rag_report)
+            dataset_path = self._dataset_path(args.dataset)
+            payload = LabelDrafts.write(args.write_draft, dataset_path, args.rag_report)
             print(
                 f"model-drafted labels written: {args.write_draft} "
                 f"({len(payload['grades'])} queries graded, {len(payload['verdicts'])} verdicts) — "
@@ -68,7 +69,14 @@ class ValidateCli:
         if args.rag_report:
             self._report_agreement(args.rag_report, store)
         if args.apply_grades:
-            self._apply(args.dataset, store, args.out)
+            self._apply(self._dataset_path(args.dataset), store, args.out)
+
+    @staticmethod
+    def _dataset_path(spec: str | None) -> str:
+        """Resolve a dataset name/path (default demo) to its queries file."""
+        from chunking_core import BenchmarkDataset
+
+        return str(BenchmarkDataset.open(spec).queries_path)
 
     @staticmethod
     def _report_agreement(report_path: str, store: AnnotationStore) -> None:

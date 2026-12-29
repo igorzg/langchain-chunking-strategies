@@ -72,7 +72,7 @@ def test_cli_defaults():
     assert args.labels == "x.json"
     assert args.rag_report is None
     assert args.apply_grades is False
-    assert args.dataset == "data/eval/queries.json"
+    assert args.dataset is None
 
 
 def test_write_draft_mode_does_not_require_labels(tmp_path, capsys):

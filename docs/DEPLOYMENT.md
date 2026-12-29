@@ -27,8 +27,8 @@ Environment variables (all optional):
 | `CHAT_MODEL` | chat model override | provider default |
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` / `DASHSCOPE_API_KEY` / `DEEPSEEK_API_KEY` | provider API keys | – |
 | `OPENAI_COMPATIBLE_BASE_URL` / `VLLM_BASE_URL` / `LMSTUDIO_BASE_URL` plus `<PROVIDER>_MODEL` | endpoint and model for OpenAI-compatible servers | provider defaults |
-| `CHUNKING_CORPUS_DIR` | corpus directory override | repo `data/corpus` |
-| `CHUNKING_EVAL_FILE` | evaluation dataset override | repo `data/eval/queries.json` |
+| `CHUNKING_DATASET` | benchmark dataset name or path | `demo` |
+| `BENCHMARK_PROFILE` | benchmark profile: demo, development, research | `demo` |
 | `CHUNKING_ALLOW_TOKENIZER_DOWNLOAD` | set `0` to forbid the HF tokenizer fetch | `1` |
 | `EMBED_TIMEOUT` | embedding request timeout, seconds | `120` |
 | `CHUNKING_LOG_LEVEL` | structured log level | `INFO` |
@@ -61,7 +61,7 @@ size, unknown split/mode) before any work starts.
 
 ## Scaling beyond the sample corpus
 
-- Add documents to `data/corpus/` and matching queries to `data/eval/queries.json`
+- Add documents to a dataset's `documents/` directory and matching queries to its `queries.json` — `datasets/demo/` is only the built-in example; copy it to `datasets/<name>/` and write a `manifest.json`
   (every passage must appear in its corpus document — `tests/test_data.py`
   enforces it).
 - Replace the span-relevance labels with human judgements for a real benchmark.

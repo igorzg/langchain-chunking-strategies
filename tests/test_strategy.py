@@ -6,6 +6,24 @@ from langchain_core.documents import Document
 from chunking_core import ChunkingStrategy, Settings
 
 
+def make_dataset(tmp_path):
+    """Create a tiny benchmark dataset directory and return its path."""
+    import json
+
+    docs = tmp_path / "documents"
+    docs.mkdir()
+    (docs / "handbook.md").write_text("# Heading\n\nsome markdown body\n", encoding="utf-8")
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"name": "t", "version": "1.0.0", "kinds": {"handbook.md": "markdown"}}),
+        encoding="utf-8",
+    )
+    (tmp_path / "queries.json").write_text(
+        json.dumps({"schema": "chunking-eval", "version": "1.0.0", "queries": []}),
+        encoding="utf-8",
+    )
+    return tmp_path
+
+
 class DummyStrategy(ChunkingStrategy):
     name = "dummy-strategy"
     title = "Dummy strategy"
@@ -44,11 +62,6 @@ class FakeReporter:
         self.metric_calls.append((strategy, indexed, metrics, k))
 
 
-def make_corpus(tmp_path):
-    (tmp_path / "handbook.md").write_text("# Heading\n\nsome markdown body\n", encoding="utf-8")
-    return tmp_path
-
-
 def test_cannot_instantiate_abstract_base():
     with pytest.raises(TypeError):
         ChunkingStrategy()  # type: ignore[abstract]
@@ -78,8 +91,8 @@ def test_build_parser_exposes_shared_and_custom_options():
 
 
 def test_chunk_loads_corpus_and_splits(tmp_path):
-    corpus_dir = make_corpus(tmp_path)
-    strategy = DummyStrategy(Settings(corpus_dir=str(corpus_dir), kinds=["markdown"]))
+    dataset_dir = make_dataset(tmp_path)
+    strategy = DummyStrategy(Settings(dataset=str(dataset_dir), kinds=["markdown"]))
     chunks = strategy.chunk()
     assert len(chunks) == 1
     assert strategy.seen_documents is not None and len(strategy.seen_documents) == 1
@@ -87,8 +100,8 @@ def test_chunk_loads_corpus_and_splits(tmp_path):
 
 
 def test_chunk_enriches_with_integrity_metadata(tmp_path):
-    corpus_dir = make_corpus(tmp_path)
-    strategy = DummyStrategy(Settings(corpus_dir=str(corpus_dir), kinds=["markdown"]))
+    dataset_dir = make_dataset(tmp_path)
+    strategy = DummyStrategy(Settings(dataset=str(dataset_dir), kinds=["markdown"]))
     chunks = strategy.chunk()
 
     metadata = chunks[0].metadata
@@ -118,8 +131,8 @@ def test_describe_default_is_noop(capsys):
 
 
 def test_run_chunk_mode_reports_without_indexing(tmp_path):
-    corpus_dir = make_corpus(tmp_path)
-    strategy = DummyStrategy(Settings(corpus_dir=str(corpus_dir), kinds=["markdown"]))
+    dataset_dir = make_dataset(tmp_path)
+    strategy = DummyStrategy(Settings(dataset=str(dataset_dir), kinds=["markdown"]))
     strategy.reporter = FakeReporter()
 
     called = {"index": False}
@@ -132,9 +145,9 @@ def test_run_chunk_mode_reports_without_indexing(tmp_path):
 
 
 def test_run_index_mode_calls_index_and_score(tmp_path):
-    corpus_dir = make_corpus(tmp_path)
+    dataset_dir = make_dataset(tmp_path)
     strategy = DummyStrategy(
-        Settings(corpus_dir=str(corpus_dir), kinds=["markdown"], mode="index")
+        Settings(dataset=str(dataset_dir), kinds=["markdown"], mode="index")
     )
     strategy.reporter = FakeReporter()
 
@@ -148,12 +161,12 @@ def test_run_index_mode_calls_index_and_score(tmp_path):
 
 
 def test_run_from_cli_updates_settings(tmp_path):
-    corpus_dir = make_corpus(tmp_path)
+    dataset_dir = make_dataset(tmp_path)
     strategy = DummyStrategy()
     strategy.reporter = FakeReporter()
 
     strategy.run_from_cli(
-        ["--chunk-size", "50", "--corpus", str(corpus_dir), "--kinds", "markdown"]
+        ["--chunk-size", "50", "--dataset", str(dataset_dir), "--kinds", "markdown"]
     )
 
     assert strategy.settings.chunk_size == 50
@@ -189,8 +202,8 @@ class FakeBenchPipeline:
 
 
 def test_benchmark_retriever_and_cleanup(tmp_path):
-    corpus_dir = make_corpus(tmp_path)
-    strategy = DummyStrategy(Settings(corpus_dir=str(corpus_dir), kinds=["markdown"]))
+    dataset_dir = make_dataset(tmp_path)
+    strategy = DummyStrategy(Settings(dataset=str(dataset_dir), kinds=["markdown"]))
     pipeline = FakeBenchPipeline()
     strategy.build_pipeline = lambda: pipeline
 

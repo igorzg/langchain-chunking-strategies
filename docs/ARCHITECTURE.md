@@ -7,20 +7,21 @@ strategy (`01-fixed-character` … `08-late-chunking`).
 ## Layers
 
 ```
-data/corpus/          source documents (one per format)
-data/eval/            versioned evaluation dataset (134 queries, v2.5.0)
-data/runs/            persisted experiment runs + RAG reports
+datasets/demo/          built-in dataset: documents/, queries.json, manifest.json, annotations/
+datasets/mini/          minimal example dataset
+runs/                   persisted experiment runs + RAG reports
 
 packages/chunking-core/src/chunking_core/
-  corpus.py           Corpus            — loads documents, filters by kind
+  corpus.py           Corpus            — dataset-backed document loader (Corpus(dataset))
   parsers.py          DocumentParser / ParserRegistry — text and PDF parsing
+  dataset.py          BenchmarkDataset, DatasetRegistry, BenchmarkProfile, PROFILES
   performance.py      EmbeddingCache, ParallelEmbedder, BatchWriter, IncrementalIndexer, LazyChunker
   annotation.py       AnnotationStore, RelevanceApplier, JudgeAgreement
   config.py           Settings/Parser   — CLI surface, validation
   strategy.py         ChunkingStrategy  — abstract base (template method)
   metadata.py         MetadataEnricher  — chunk ids, offsets, hash, provenance
   context_quality.py  ContextQualityScorer — lexical context-quality measures
-  evaluate.py         Evaluator         — graded IR metrics per query
+  evaluate.py         Evaluator         — graded IR metrics per query (takes a BenchmarkDataset)
   bootstrap.py        Bootstrap/Interval — confidence intervals, paired diffs
   tokenize.py         TokenCounter      — embedding-model tokenizer
   embeddings.py       EmbeddingProvider / OllamaEmbeddingProvider

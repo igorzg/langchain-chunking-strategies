@@ -338,7 +338,6 @@ def test_env_example_documents_every_provider_env_var():
         expected.update(spec.api_key_envs)
     expected.update({
         "QDRANT_URL", "QDRANT_COLLECTION_PREFIX", "EMBED_TIMEOUT",
-        "CHUNKING_CORPUS_DIR", "CHUNKING_EVAL_FILE",
         "CHUNKING_ALLOW_TOKENIZER_DOWNLOAD", "CHUNKING_LOG_LEVEL",
     })
     missing = sorted(name for name in expected if name not in text)

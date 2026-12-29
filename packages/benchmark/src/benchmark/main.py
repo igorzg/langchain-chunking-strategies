@@ -24,7 +24,7 @@ difference is only treated as real when its paired interval excludes zero.
 
 Each run is also persisted with full provenance — dataset fingerprint,
 dependency versions, embedding model, configuration and the raw per-query
-results — under ``data/runs/<run_id>.json`` and ``.csv``. Use ``chunking-compare``
+results — under ``runs/<run_id>.json`` and ``.csv``. Use ``chunking-compare``
 to diff two saved runs; it refuses to compare runs that measured different
 things.
 """
@@ -38,8 +38,12 @@ import time
 from dataclasses import dataclass
 
 from chunking_core import (
+    BenchmarkDataset,
     Corpus,
     DatasetInfo,
+    DatasetRegistry,
+    DatasetValidation,
+    scope_lines,
     EnvironmentInfo,
     Evaluator,
     ExperimentConfig,
@@ -78,7 +82,7 @@ DEFAULT_KINDS = ["markdown", "html"]
 # Keys are the evaluator's per-query detail names, not the display names.
 PAIRWISE_KEYS = ("hit", "rr", "ndcg", "ap", "retrieved_tokens")
 
-DEFAULT_RUNS_DIR = "data/runs"
+DEFAULT_RUNS_DIR = "runs"
 
 
 @dataclass(frozen=True)
@@ -152,6 +156,8 @@ class BenchmarkRunner:
         runs_dir: str = DEFAULT_RUNS_DIR,
         repeats: int = 1,
         checkpoint_path: str | None = None,
+        dataset: str | None = None,
+        profile: str | None = None,
     ) -> None:
         self.kinds = kinds
         self.split = split
@@ -163,10 +169,22 @@ class BenchmarkRunner:
         self.runs_dir = runs_dir
         self.repeats = max(1, int(repeats))
         self.checkpoint = RunCheckpoint(checkpoint_path) if checkpoint_path else None
+        self.dataset_spec = dataset
+        self.dataset = BenchmarkDataset.open(dataset)
+        self.profile = DatasetRegistry.profile(profile)
 
     def run(self) -> list[ExperimentRun]:
-        evaluator = Evaluator()
+        evaluator = Evaluator(dataset=self.dataset)
         cases = evaluator.load(kinds=self.kinds, split=self.split)
+        for line in scope_lines(
+            self.profile,
+            self.dataset.metadata(),
+            queries=len(cases),
+            split=self.split,
+            k=self.k,
+            kinds=self.kinds,
+        ):
+            print(line)
         bootstrap = Bootstrap(seed=self.seed, resamples=self.resamples)
         start = time.perf_counter()
         print(
@@ -215,6 +233,7 @@ class BenchmarkRunner:
                     split=self.split,
                     k=max(self.ks),
                     reset=True,
+                    dataset=self.dataset_spec,
                 )
             )
             with Stopwatch() as index_watch:
@@ -309,8 +328,9 @@ class BenchmarkRunner:
                 else ""
             ),
             embedding_provider=str(getattr(embeddings, "kind", "")),
+            profile=self.profile.name,
         )
-        dataset = DatasetInfo.from_file(evaluator.resolve_path(), query_count=query_count)
+        dataset = DatasetInfo.from_dataset(self.dataset, query_count=query_count)
         recorder = RunRecorder(self.runs_dir)
         suffix = f"-r{repeat}" if repeat is not None else ""
         run = recorder.record(
@@ -319,7 +339,7 @@ class BenchmarkRunner:
             results=results,
             environment=EnvironmentInfo.capture(),
             duration_seconds=duration,
-            documents=len(Corpus().load(kinds=self.kinds)),
+            documents=len(Corpus(self.dataset).load(kinds=self.kinds)),
             warnings=warnings,
             suffix=suffix,
         )
@@ -447,6 +467,17 @@ class BenchmarkCli:
             help="common corpus kinds every strategy can split",
         )
         self._parser.add_argument(
+            "--dataset",
+            default=None,
+            help="benchmark dataset name or path (default CHUNKING_DATASET or demo)",
+        )
+        self._parser.add_argument(
+            "--profile",
+            choices=sorted(DatasetRegistry.PROFILES),
+            default=None,
+            help="benchmark profile: demo (illustrative), development (tuning), research (comparative)",
+        )
+        self._parser.add_argument(
             "--split",
             choices=["dev", "test", "all"],
             default="test",
@@ -499,4 +530,6 @@ class BenchmarkCli:
             runs_dir=args.runs_dir,
             repeats=args.repeats,
             checkpoint_path=args.checkpoint,
+            dataset=args.dataset,
+            profile=args.profile,
         ).run()

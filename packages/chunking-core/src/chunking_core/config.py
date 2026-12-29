@@ -28,7 +28,7 @@ index into Qdrant, and therefore need the compose services running.
 # Namespace keys owned by SettingsParser. Anything a strategy adds to the parser
 # lands in Settings.extras instead.
 _SHARED_KEYS = frozenset(
-    {"mode", "chunk_size", "overlap", "kinds", "corpus", "collection", "k", "split", "show", "no_reset"}
+    {"mode", "chunk_size", "overlap", "kinds", "dataset", "collection", "k", "split", "show", "no_reset"}
 )
 
 
@@ -47,7 +47,9 @@ class Settings(BaseModel):
         overlap: Amount of text repeated between neighbouring chunks. ``None``
             when the strategy does not take an overlap.
         kinds: Corpus document kinds to use, or ``None`` for all of them.
-        corpus_dir: Explicit corpus directory, overriding discovery.
+        dataset: Benchmark dataset name or path (``--dataset``). When set,
+            documents and queries come from that dataset instead of the demo
+            ``data/`` layout.
         collection: Qdrant collection name, overriding the derived default.
         k: How many chunks to retrieve per query.
         split: Which evaluation split to score, ``dev``, ``test`` or ``None``
@@ -65,7 +67,7 @@ class Settings(BaseModel):
     chunk_size: int | None = Field(default=None, gt=0)
     overlap: int | None = Field(default=None, ge=0)
     kinds: list[str] | None = None
-    corpus_dir: str | None = None
+    dataset: str | None = None
     collection: str | None = None
     k: int = Field(default=5, ge=1)
     split: Literal["train", "dev", "test"] | None = None
@@ -148,7 +150,11 @@ class SettingsParser:
         self._parser.add_argument(
             "--kinds", nargs="*", default=kinds, help="corpus kinds to use"
         )
-        self._parser.add_argument("--corpus", default=None, help="override the corpus directory")
+        self._parser.add_argument(
+            "--dataset",
+            default=None,
+            help="benchmark dataset name or path (see `chunking-datasets`); default demo",
+        )
         self._parser.add_argument("--collection", default=None, help="Qdrant collection name")
         self._parser.add_argument("--k", type=int, default=5, help="chunks retrieved per query")
         self._parser.add_argument(
@@ -190,7 +196,7 @@ class SettingsParser:
             chunk_size=namespace.get("chunk_size"),
             overlap=namespace.get("overlap"),
             kinds=namespace.get("kinds"),
-            corpus_dir=namespace.get("corpus"),
+            dataset=namespace.get("dataset"),
             collection=namespace.get("collection"),
             k=namespace["k"],
             split=namespace.get("split"),

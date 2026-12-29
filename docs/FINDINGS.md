@@ -9,12 +9,12 @@ issue, the evidence (file and method), severity and what was done about it.
 | 2 | Metric set was non-standard: no Recall/Precision@K, MAP, Mean Rank; "evidence hit rate" naming | `evaluate.py::RetrievalMetrics` | High | Fixed — full IR metric set in `evaluate.py` |
 | 3 | Single fixed `k=5`; no multi-depth sweep | `evaluate.py::score` | Medium | Fixed — `score_at(ks=[...])`, one retrieval pass |
 | 4 | Chunks carried only `source`/`kind`; no ids, offsets, hash, hierarchy, provenance | `strategy.py::split`, all eight strategies | High | Fixed — `metadata.py::MetadataEnricher` |
-| 5 | Dataset was a bare list; no version, query id, difficulty, category, answer, sources | `data/eval/queries.json` | Medium | Fixed — versioned schema (now v2.2.0) |
+| 5 | Dataset was a bare list; no version, query id, difficulty, category, answer, sources | `datasets/demo/queries.json` | Medium | Fixed — versioned schema (now v2.2.0) |
 | 6 | No experiment provenance: config and results not persisted/versioned | `benchmark/main.py` | Medium | Fixed — `provenance.py` (ExperimentRun, RunStore, CompatibilityGuard, `chunking-compare`) |
 | 7 | No operational metrics (index time, latency, memory, storage) | (absent) | Medium | Fixed — `operational.py` |
 | 8 | No end-to-end RAG evaluation | (absent) | High | Fixed — `rag_eval.py`, `chunking-rag-eval`, LLM-as-judge |
 | 9 | `TokenCounter` fetched the tokenizer from HF at runtime; only fallback tested | `tokenize.py` | Low | Fixed — `CHUNKING_ALLOW_TOKENIZER_DOWNLOAD=0` toggle + fallback tests |
-| 10 | Held-out `test` split small (n=11 on common corpus) | `data/eval/queries.json` | Low | Partly — dataset expanded (84 queries, categories added); a larger human-labelled set is data work |
+| 10 | Held-out `test` split small (n=11 on common corpus) | `datasets/demo/queries.json` | Low | Partly — dataset expanded (84 queries, categories added); a larger human-labelled set is data work |
 | 11 | `parent_id` never populated | `metadata.py` | Medium | Fixed — parent-document strategy links children via `id_key="parent_id"` |
 | 12 | No creation timestamp on chunks | `metadata.py` | Low | Fixed — `created_at` (UTC ISO-8601) |
 | 13 | Chat retries without backoff | `chat.py::OllamaChat.complete` | Medium | Fixed — bounded exponential backoff (capped at 8 s) |
@@ -24,13 +24,13 @@ issue, the evidence (file and method), severity and what was done about it.
 | 17 | No context-quality metrics | (absent) | Medium | Fixed — `context_quality.py` (relevance, redundancy, diversity, token efficiency, duplicates, completeness) |
 | 18 | No checkpointing for long runs, no structured logging | (absent) | Medium | Fixed — `checkpoint.py`, `logging.py`, `--checkpoint` |
 | 19 | Settings were not validated | `config.py` | Low | Fixed — `Settings.validate()` |
-| 20 | `RunStore.list_ids()` treated any JSON in `data/runs/` as a run | `provenance.py::RunStore` | Low | Fixed — only run-id filenames are listed |
+| 20 | `RunStore.list_ids()` treated any JSON in `runs/` as a run | `provenance.py::RunStore` | Low | Fixed — only run-id filenames are listed |
 
 ## Open items (deliberately not done)
 
 - Human-validated relevance grades (dataset grades are seeded) and human
   validation of the LLM judge — the mechanism now exists (`annotation.py`,
-  `chunking-validate`, empty `data/annotations/human_labels.json`); the labels
+  `chunking-validate`, empty `datasets/demo/annotations/human_labels.json`); the labels
   themselves are owed by a human.
 - Concurrency (parallel embedding) exists opt-in (`ParallelEmbedder`, default
   workers=1); raising workers needs a server that tolerates load.

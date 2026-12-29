@@ -50,7 +50,6 @@ def test_parse_all_shared_options():
             "--chunk-size", "500",
             "--overlap", "50",
             "--kinds", "markdown", "html",
-            "--corpus", "/tmp/corpus",
             "--collection", "mycollection",
             "--k", "7",
             "--split", "test",
@@ -62,7 +61,6 @@ def test_parse_all_shared_options():
     assert settings.chunk_size == 500
     assert settings.overlap == 50
     assert settings.kinds == ["markdown", "html"]
-    assert settings.corpus_dir == "/tmp/corpus"
     assert settings.collection == "mycollection"
     assert settings.k == 7
     assert settings.split == "test"

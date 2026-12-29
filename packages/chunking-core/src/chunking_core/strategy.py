@@ -107,9 +107,8 @@ class ChunkingStrategy(ABC):
             self.settings.chunk_size = self.default_chunk_size
         if self.settings.overlap is None:
             self.settings.overlap = self.default_overlap
-        self.corpus = Corpus(self.settings.corpus_dir)
+        self.corpus, self.evaluator = self._dataset_inputs(self.settings)
         self.reporter = ChunkReporter()
-        self.evaluator = Evaluator()
 
     # ---- command line ----
 
@@ -148,6 +147,18 @@ class ChunkingStrategy(ABC):
         """
         cls().run_from_cli()
 
+    @staticmethod
+    def _dataset_inputs(settings: "Settings") -> tuple[Corpus, Evaluator]:
+        """Build the corpus and evaluator from a benchmark dataset.
+
+        The dataset comes from ``--dataset``, else ``CHUNKING_DATASET``, else
+        the built-in ``datasets/demo``.
+        """
+        from .dataset import BenchmarkDataset
+
+        dataset = BenchmarkDataset.open(settings.dataset)
+        return Corpus(dataset), Evaluator(dataset=dataset)
+
     def run_from_cli(self, argv: list[str] | None = None) -> None:
         """Parse the command line and run.
 
@@ -155,7 +166,7 @@ class ChunkingStrategy(ABC):
             argv: Arguments to parse. ``None`` means ``sys.argv[1:]``.
         """
         self.settings = self.build_parser().parse(argv)
-        self.corpus = Corpus(self.settings.corpus_dir)
+        self.corpus, self.evaluator = self._dataset_inputs(self.settings)
         self.run()
 
     # ---- pipeline ----

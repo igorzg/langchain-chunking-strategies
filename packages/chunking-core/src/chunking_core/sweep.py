@@ -166,9 +166,13 @@ class SweepCli:
             "--overlaps", nargs="*", type=float, default=[0.0, 0.1, 0.2], help="fraction of chunk size"
         )
         self._parser.add_argument("--kinds", nargs="*", default=None)
-        self._parser.add_argument("--corpus", default=None)
         self._parser.add_argument(
             "--split", choices=["dev", "test"], default="dev", help="evaluation split to tune on"
+        )
+        self._parser.add_argument(
+            "--dataset",
+            default=None,
+            help="benchmark dataset name or path (default CHUNKING_DATASET or demo)",
         )
         self._parser.add_argument("--k", type=int, default=5)
 
@@ -179,10 +183,13 @@ class SweepCli:
 
     def run(self) -> None:
         """Parse arguments, run the sweep and print the summary."""
+        from .dataset import BenchmarkDataset
+
         args = self._parser.parse_args()
+        dataset = BenchmarkDataset.open(args.dataset)
         sweep = TuningSweep(
-            corpus=Corpus(args.corpus),
-            evaluator=Evaluator(),
+            corpus=Corpus(dataset),
+            evaluator=Evaluator(dataset=dataset),
             sizes=args.sizes,
             overlaps=args.overlaps,
             kinds=args.kinds,

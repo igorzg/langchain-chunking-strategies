@@ -35,6 +35,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from chunking_core import (
     BM25Index,
+    BenchmarkDataset,
     Corpus,
     Evaluator,
     HybridRetriever,
@@ -87,15 +88,18 @@ class AblationRunner:
         kinds: list[str] | None = None,
         split: str | None = "test",
         k: int = 5,
+        dataset: str | None = None,
     ) -> None:
         self.kinds = kinds or list(DEFAULT_KINDS)
         self.split = split
         self.k = k
-        self.evaluator = Evaluator()
+        self.dataset_spec = dataset
+        self.dataset = BenchmarkDataset.open(dataset)
+        self.evaluator = Evaluator(dataset=self.dataset)
         self.cases = self.evaluator.load(kinds=self.kinds, split=split)
 
     def _chunks(self, *, size: int, overlap: int, separators=None) -> list:
-        documents = Corpus().load(kinds=self.kinds)
+        documents = Corpus(self.dataset).load(kinds=self.kinds)
         splitter = RecursiveCharacterTextSplitter(
             chunk_size=size,
             chunk_overlap=overlap,
@@ -185,7 +189,7 @@ class AblationRunner:
         strategy = cls(
             Settings(
                 mode="index", kinds=self.kinds, split=self.split, k=self.k,
-                reset=True, extras=extras or {},
+                reset=True, extras=extras or {}, dataset=self.dataset_spec,
             )
         )
         retriever_result = strategy.benchmark_retriever(self.k, **mode)
@@ -355,6 +359,9 @@ class AblationCli:
         self._parser.add_argument("--which", choices=self.CHOICES, default="all")
         self._parser.add_argument("--kinds", nargs="*", default=None)
         self._parser.add_argument("--split", choices=["dev", "test", "all"], default="test")
+        self._parser.add_argument(
+            "--dataset", default=None, help="benchmark dataset name or path (default demo)"
+        )
         self._parser.add_argument("--k", type=int, default=5)
         self._parser.add_argument(
             "--models",
@@ -371,7 +378,7 @@ class AblationCli:
     def run(self) -> None:
         args = self._parser.parse_args()
         split = None if args.split == "all" else args.split
-        runner = AblationRunner(kinds=args.kinds, split=split, k=args.k)
+        runner = AblationRunner(kinds=args.kinds, split=split, k=args.k, dataset=args.dataset)
         selected = (
             ("chunk-size", "chunk-size", runner.chunk_size),
             ("overlap", "overlap vs redundancy", runner.overlap),

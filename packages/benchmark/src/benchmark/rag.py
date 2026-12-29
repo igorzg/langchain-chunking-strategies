@@ -27,7 +27,7 @@ Usage::
     uv run chunking-rag-eval                              # offline extractive + lexical
     uv run chunking-rag-eval --generator model --judge llm --provider ollama --chat-model qwen2.5:3b
     uv run chunking-rag-eval --generator model --judge llm --provider openai --chat-model gpt-4o-mini
-    uv run chunking-rag-eval --split test --k 5 --json data/runs/rag.json
+    uv run chunking-rag-eval --split test --k 5 --json runs/rag.json
 """
 
 from __future__ import annotations
@@ -39,7 +39,9 @@ import os
 from pathlib import Path
 
 from chunking_core import (
+    BenchmarkDataset,
     DatasetInfo,
+    DatasetRegistry,
     DeterministicAnswerGenerator,
     DeterministicAnswerJudge,
     EnvironmentInfo,
@@ -56,6 +58,7 @@ from chunking_core import (
     StructuredLogger,
 )
 from chunking_core.chat import ollama_model_digest
+from chunking_core.dataset import scope_lines
 from benchmark.main import DEFAULT_KINDS, STRATEGIES
 
 # Answer metrics shown in the table, in display order.
@@ -97,6 +100,8 @@ class RagBenchmarkRunner:
         base_url: str | None = None,
         ollama_url: str | None = None,
         checkpoint_path: str | None = None,
+        dataset: str | None = None,
+        profile: str | None = None,
     ) -> None:
         self.kinds = kinds
         self.split = split
@@ -112,6 +117,9 @@ class RagBenchmarkRunner:
         self.base_url = base_url or ollama_url
         self.ollama_url = self.base_url
         self.checkpoint = RunCheckpoint(checkpoint_path) if checkpoint_path else None
+        self.dataset_spec = dataset
+        self.dataset = BenchmarkDataset.open(dataset)
+        self.profile = DatasetRegistry.profile(profile)
         self.log = StructuredLogger("benchmark.rag")
         self._dataset: DatasetInfo | None = None
         self.warnings: list[str] = []
@@ -142,6 +150,7 @@ class RagBenchmarkRunner:
                     split=self.split,
                     k=self.k,
                     reset=True,
+                    dataset=self.dataset_spec,
                 )
             )
             retriever, _note = strategy.benchmark_retriever(self.k)
@@ -152,9 +161,18 @@ class RagBenchmarkRunner:
 
     def run(self) -> dict[str, RagReport] | dict[str, LLMJudgeReport]:
         """Evaluate every strategy and print a summary table."""
-        evaluator = Evaluator()
+        evaluator = Evaluator(dataset=self.dataset)
         cases = evaluator.load(kinds=self.kinds, split=self.split)
-        self._dataset = DatasetInfo.from_file(evaluator.resolve_path(), query_count=len(cases))
+        self._dataset = DatasetInfo.from_dataset(self.dataset, query_count=len(cases))
+        for line in scope_lines(
+            self.profile,
+            self.dataset.metadata(),
+            queries=len(cases),
+            split=self.split if isinstance(self.split, str) else "all",
+            k=self.k,
+            kinds=self.kinds,
+        ):
+            print(line)
         print(
             f"rag eval: kinds={self.kinds}  split={self.split or 'all'}  "
             f"k={self.k}  n={len(cases)}  generator={self.generator}  judge={self.judge}\n"
@@ -281,6 +299,7 @@ class RagBenchmarkRunner:
             "judge": self.judge,
             "chat_provider": self.provider,
             "chat_model": self.chat_model if self.chat_model else "",
+            "profile": self.profile.name,
             "chat_model_digest": (
                 ollama_model_digest(self.chat_model, self.base_url)
                 if self.provider == "ollama" and self.chat_model and self._uses_chat_model()
@@ -296,6 +315,8 @@ class RagBenchmarkRunner:
                     "version": self._dataset.version,
                     "sha256": self._dataset.sha256,
                     "queries": self._dataset.queries,
+                    "name": self._dataset.name,
+                    "purpose": self._dataset.purpose,
                 }
                 if self._dataset
                 else {}
@@ -361,6 +382,17 @@ class RagBenchmarkCli:
         )
         self._parser.add_argument(
             "--kinds", nargs="*", default=DEFAULT_KINDS, help="corpus kinds to evaluate"
+        )
+        self._parser.add_argument(
+            "--dataset",
+            default=None,
+            help="benchmark dataset name or path (default CHUNKING_DATASET or demo)",
+        )
+        self._parser.add_argument(
+            "--profile",
+            choices=sorted(DatasetRegistry.PROFILES),
+            default=None,
+            help="benchmark profile: demo (illustrative), development (tuning), research (comparative)",
         )
         self._parser.add_argument(
             "--split",
@@ -431,4 +463,6 @@ class RagBenchmarkCli:
             base_url=args.base_url,
             ollama_url=args.ollama_url,
             checkpoint_path=args.checkpoint,
+            dataset=args.dataset,
+            profile=args.profile,
         ).run()

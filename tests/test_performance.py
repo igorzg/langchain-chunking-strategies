@@ -141,8 +141,17 @@ def test_lazy_chunker_streams_document_by_document(tmp_path):
         def split(self, documents):
             return [Document(page_content=d.page_content[:1], metadata={"source": "x"}) for d in documents]
 
-    (tmp_path / "handbook.md").write_text("hello", encoding="utf-8")
-    strategy = TwoChunkStrategy(Settings(corpus_dir=str(tmp_path), kinds=["markdown"]))
+    import json
+
+    docs = tmp_path / "documents"
+    docs.mkdir()
+    (docs / "handbook.md").write_text("hello", encoding="utf-8")
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"name": "t", "version": "1", "kinds": {"handbook.md": "markdown"}}),
+        encoding="utf-8",
+    )
+    (tmp_path / "queries.json").write_text(json.dumps({"queries": []}), encoding="utf-8")
+    strategy = TwoChunkStrategy(Settings(dataset=str(tmp_path), kinds=["markdown"]))
     chunks = list(LazyChunker(strategy).stream(kinds=["markdown"]))
     assert len(chunks) == 1
     assert chunks[0].page_content == "h"

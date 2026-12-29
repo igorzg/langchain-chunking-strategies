@@ -27,7 +27,7 @@ LATE := strategy-08-late-chunking
 
 ALL := $(STRATEGIES) $(LATE)
 
-.PHONY: help deps up test chunk sweep late down clean compare report ablation coverage
+.PHONY: help deps up test chunk sweep late down clean compare report ablation coverage datasets
 
 help:
 	@echo "LangChain chunking strategies"
@@ -42,11 +42,12 @@ help:
 	@echo "  make rag-eval-llm  end-to-end RAG eval with a real chat model as generator and judge"
 	@echo "  make report    robustness breakdown + overall comparison of the latest run"
 	@echo "  make ablation  controlled ablation studies (size, overlap, rerank, parent, late)"
-	@echo "  make validate  LLM judge vs human labels (data/annotations/human_labels.json)"
+	@echo "  make validate  LLM judge vs human labels (datasets/demo/annotations/human_labels.json)"
 	@echo "  make throughput  measure embedding throughput at several worker counts"
 	@echo "  make coverage  unit tests with a coverage report (fails under 80%)"
 	@echo "  make test-unit run the offline unit tests"
 	@echo "  make test-integration run the live Qdrant/Ollama integration tests"
+	@echo "  make datasets  list and validate benchmark datasets"
 	@echo "  make late      run the late-chunking example only"
 	@echo "  make down      stop the services, keep their data"
 	@echo "  make clean     stop the services and wipe their volumes"
@@ -105,7 +106,7 @@ sweep: up
 	@$(UV) run chunking-sweep
 
 # Compare strategies on identical questions (held-out test split by default).
-# Each run is saved under data/runs/<run_id>.json + .csv with full provenance.
+# Each run is saved under runs/<run_id>.json + .csv with full provenance.
 benchmark: up
 	@$(UV) run chunking-benchmark
 
@@ -121,7 +122,7 @@ rag-eval: up
 # Needs a chat model pulled into Ollama, e.g.:
 #   docker exec chunking-ollama ollama pull qwen2.5:3b
 rag-eval-llm: up
-	@$(UV) run chunking-rag-eval --generator ollama --judge llm --chat-model qwen2.5:3b --json data/runs/rag-llm.json
+	@$(UV) run chunking-rag-eval --generator ollama --judge llm --chat-model qwen2.5:3b --json runs/rag-llm.json
 
 # Offline unit tests: metric math and bootstrap intervals, no services needed.
 test-unit:
@@ -130,6 +131,10 @@ test-unit:
 # Integration tests against live Qdrant and Ollama (skip when a service is down).
 test-integration:
 	@$(UV) run pytest -m integration -q
+
+# List and validate the benchmark datasets (demo + datasets/*).
+datasets:
+	@$(UV) run chunking-datasets --validate
 
 # Unit tests with a coverage report; fails under 80%.
 coverage:
@@ -147,9 +152,9 @@ ablation: up
 throughput: up
 	@$(UV) run chunking-throughput
 
-# Compare LLM judge verdicts with human labels (data/annotations/human_labels.json).
+# Compare LLM judge verdicts with human labels (datasets/demo/annotations/human_labels.json).
 validate:
-	@$(UV) run chunking-validate --rag-report data/runs/rag-llm.json --labels data/annotations/human_labels.json
+	@$(UV) run chunking-validate --rag-report runs/rag-llm.json --labels datasets/demo/annotations/human_labels.json
 
 late:
 	@$(UV) run $(LATE)

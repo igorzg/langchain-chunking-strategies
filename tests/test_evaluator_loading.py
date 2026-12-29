@@ -1,20 +1,23 @@
-"""Unit tests for Evaluator case loading, filtering and path resolution."""
+"""Unit tests for Evaluator case loading via the benchmark dataset."""
 
 import json
 
-import pytest
-
-from chunking_core import Evaluator, EvaluationCase, RelevantPassage
+from chunking_core import BenchmarkDataset, EvaluationCase, Evaluator, RelevantPassage
 
 
-def write_cases(tmp_path, entries, wrap=True):
-    path = tmp_path / "queries.json"
-    if wrap:
-        payload = {"schema": "chunking-eval", "version": "2.0.0", "queries": entries}
-    else:
-        payload = entries
-    path.write_text(json.dumps(payload), encoding="utf-8")
-    return path
+def make_dataset(tmp_path, entries, *, manifest_kinds=None):
+    (tmp_path / "documents").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "documents" / "doc.md").write_text("alpha beta gamma\n", encoding="utf-8")
+    if manifest_kinds is not None:
+        (tmp_path / "manifest.json").write_text(
+            json.dumps({"name": "t", "version": "1.0.0", "kinds": manifest_kinds}),
+            encoding="utf-8",
+        )
+    (tmp_path / "queries.json").write_text(
+        json.dumps({"schema": "chunking-eval", "version": "1.0.0", "queries": entries}),
+        encoding="utf-8",
+    )
+    return BenchmarkDataset(tmp_path)
 
 
 def test_case_defaults():
@@ -26,8 +29,7 @@ def test_case_defaults():
 
 
 def test_load_accepts_legacy_singular_and_plural_passages(tmp_path):
-    # Legacy flat-list schema: "passage" and "passages" strings, no grades.
-    path = write_cases(
+    dataset = make_dataset(
         tmp_path,
         [
             {"question": "q1", "passage": "p1", "kind": "markdown"},
@@ -39,9 +41,8 @@ def test_load_accepts_legacy_singular_and_plural_passages(tmp_path):
                 "split": "test",
             },
         ],
-        wrap=False,
     )
-    cases = Evaluator(path=path).load()
+    cases = Evaluator(dataset=dataset).load()
 
     assert len(cases) == 2
     assert [p.text for p in cases[0].passages] == ["p1"]
@@ -53,7 +54,7 @@ def test_load_accepts_legacy_singular_and_plural_passages(tmp_path):
 
 
 def test_load_current_schema_with_grades_and_metadata(tmp_path):
-    path = write_cases(
+    dataset = make_dataset(
         tmp_path,
         [
             {
@@ -71,8 +72,9 @@ def test_load_current_schema_with_grades_and_metadata(tmp_path):
                 "answer_sources": ["handbook.md"],
             }
         ],
+        manifest_kinds={"doc.md": "markdown"},
     )
-    cases = Evaluator(path=path).load()
+    cases = Evaluator(dataset=dataset).load()
 
     assert len(cases) == 1
     case = cases[0]
@@ -87,19 +89,19 @@ def test_load_current_schema_with_grades_and_metadata(tmp_path):
 
 
 def test_load_filters_by_kind(tmp_path):
-    path = write_cases(
+    dataset = make_dataset(
         tmp_path,
         [
             {"question": "q1", "relevant_passages": [{"text": "p"}], "kind": "markdown"},
             {"question": "q2", "relevant_passages": [{"text": "p"}], "kind": "python"},
         ],
     )
-    cases = Evaluator(path=path).load(kinds=["python"])
+    cases = Evaluator(dataset=dataset).load(kinds=["python"])
     assert [c.question for c in cases] == ["q2"]
 
 
 def test_load_filters_by_split(tmp_path):
-    path = write_cases(
+    dataset = make_dataset(
         tmp_path,
         [
             {
@@ -116,25 +118,13 @@ def test_load_filters_by_split(tmp_path):
             },
         ],
     )
-    assert [c.question for c in Evaluator(path=path).load(split="test")] == ["q2"]
-    assert len(Evaluator(path=path).load(split="dev")) == 1
-    assert len(Evaluator(path=path).load()) == 2
+    evaluator = Evaluator(dataset=dataset)
+    assert [c.question for c in evaluator.load(split="test")] == ["q2"]
+    assert len(evaluator.load(split="dev")) == 1
+    assert len(evaluator.load()) == 2
 
 
-def test_resolve_path_honours_explicit_path(tmp_path):
-    path = write_cases(tmp_path, [])
-    assert Evaluator(path=path).resolve_path() == path.resolve()
-
-
-def test_resolve_path_honours_environment(tmp_path, monkeypatch):
-    path = write_cases(tmp_path, [])
-    monkeypatch.setenv("CHUNKING_EVAL_FILE", str(path))
-    assert Evaluator().resolve_path() == path.resolve()
-
-
-def test_resolve_path_returns_override_without_checking_existence(tmp_path, monkeypatch):
-    missing = tmp_path / "missing.json"
-    monkeypatch.setenv("CHUNKING_EVAL_FILE", str(missing))
-    assert Evaluator().resolve_path() == missing.resolve()
-    with pytest.raises(FileNotFoundError):
-        Evaluator().load()
+def test_evaluator_uses_default_dataset():
+    evaluator = Evaluator()
+    assert evaluator.dataset.metadata().name == "demo"
+    assert len(evaluator.load(split="test")) > 0

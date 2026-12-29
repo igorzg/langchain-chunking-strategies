@@ -5,12 +5,16 @@ import importlib
 import pytest
 from langchain_core.documents import Document
 
-from chunking_core import ChunkingStrategy, Corpus, Settings
+from chunking_core import BenchmarkDataset, ChunkingStrategy, Corpus, Settings
 
 from benchmark.main import STRATEGIES
 
 IDS = [display for _, _, display in STRATEGIES]
 SAMPLE = "# Title\n\n## Section\n\nBilling text about refunds and invoices.\n"
+
+
+def corpus_kinds():
+    return set(BenchmarkDataset.open().metadata().kinds.values())
 
 
 def load_strategy_class(module_name: str, class_name: str):
@@ -25,7 +29,7 @@ def test_strategy_metadata_and_defaults(module_name, class_name, display):
     assert cls.title.strip()
     assert cls.description.strip()
     assert isinstance(cls.default_kinds, tuple)
-    assert set(cls.default_kinds) <= set(Corpus.FILES.values())
+    assert set(cls.default_kinds) <= corpus_kinds()
     if cls.default_chunk_size is not None:
         assert cls.default_chunk_size > 0
     if cls.default_overlap is not None:

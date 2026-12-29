@@ -7,8 +7,8 @@ from pathlib import Path
 from chunking_core import Corpus, Evaluator
 
 ROOT = Path(__file__).resolve().parents[1]
-QUERIES = ROOT / "data" / "eval" / "queries.json"
-CORPUS_DIR = ROOT / "data" / "corpus"
+QUERIES = ROOT / "datasets" / "demo" / "queries.json"
+CORPUS_DIR = ROOT / "datasets" / "demo" / "documents"
 
 ALLOWED_DIFFICULTY = {"easy", "medium", "hard"}
 ALLOWED_SPLITS = {"train", "dev", "test"}
@@ -16,6 +16,12 @@ ALLOWED_SPLITS = {"train", "dev", "test"}
 
 def load_dataset():
     return json.loads(QUERIES.read_text(encoding="utf-8"))
+
+
+def corpus_kinds():
+    from chunking_core import BenchmarkDataset
+
+    return set(BenchmarkDataset(QUERIES.parent).metadata().kinds.values())
 
 
 def test_dataset_is_versioned_and_named():
@@ -32,7 +38,7 @@ def test_dataset_shape_and_fields():
     for entry in queries:
         assert entry["query_id"].strip()
         assert entry["question"].strip()
-        assert entry["kind"] in set(Corpus.FILES.values())
+        assert entry["kind"] in corpus_kinds()
         assert entry["document_type"]
         assert entry["difficulty"] in ALLOWED_DIFFICULTY
         assert entry["category"]
@@ -61,7 +67,7 @@ def test_questions_are_unique():
 
 
 def test_all_kinds_are_covered():
-    assert {q["kind"] for q in load_dataset()["queries"]} == set(Corpus.FILES.values())
+    assert {q["kind"] for q in load_dataset()["queries"]} == corpus_kinds()
 
 
 def test_splits_are_populated():
@@ -93,9 +99,11 @@ def test_graded_relevance_is_present():
 
 
 def test_every_passage_appears_in_a_corpus_document():
+    from chunking_core import BenchmarkDataset
+
     by_kind = {
         doc.metadata["kind"]: Evaluator.normalize(doc.page_content)
-        for doc in Corpus(CORPUS_DIR).load()
+        for doc in Corpus(BenchmarkDataset(QUERIES.parent)).load()
     }
     for entry in load_dataset()["queries"]:
         for passage in entry["relevant_passages"]:

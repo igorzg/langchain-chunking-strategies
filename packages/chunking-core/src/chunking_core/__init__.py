@@ -20,6 +20,15 @@ from .checkpoint import RunCheckpoint
 from .config import Settings, SettingsParser
 from .context_quality import ContextQuality, ContextQualityScorer
 from .corpus import Corpus
+from .dataset import (
+    PROFILES,
+    BenchmarkDataset,
+    BenchmarkProfile,
+    DatasetMetadata,
+    DatasetRegistry,
+    DatasetValidation,
+    scope_lines,
+)
 from .embeddings import EmbeddingProvider, OllamaEmbeddingProvider
 from .evaluate import EvaluationCase, Evaluator, RelevantPassage, RetrievalMetrics
 from .hybrid import BM25Index, HybridRetriever
@@ -110,6 +119,13 @@ __all__ = [
     "ContextQualityScorer",
     "ContextChunk",
     "Corpus",
+    "scope_lines",
+    "DatasetValidation",
+    "DatasetRegistry",
+    "DatasetMetadata",
+    "BenchmarkProfile",
+    "BenchmarkDataset",
+    "PROFILES",
     "TextFileParser",
     "PdfFileParser",
     "ParserRegistry",

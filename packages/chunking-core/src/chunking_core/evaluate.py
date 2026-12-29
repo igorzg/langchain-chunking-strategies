@@ -1,9 +1,10 @@
 """Retrieval scoring with graded relevance and standard IR metrics.
 
-``Evaluator`` reads ``data/eval/queries.json`` — a versioned dataset where each
-query carries one or more *graded* relevant passages, plus metadata (difficulty,
-category, expected answer, answer sources) — runs each question past a retriever,
-and reduces the results to the standard information-retrieval metric set.
+``Evaluator`` reads its cases from a :class:`~chunking_core.dataset.BenchmarkDataset`
+— a versioned dataset where each query carries one or more *graded* relevant passages,
+plus metadata (difficulty, category, expected answer, answer sources) — runs each
+question past a retriever, and reduces the results to the standard information-retrieval
+metric set.
 
 Metric definitions (passage-level, graded):
 
@@ -162,20 +163,32 @@ class Evaluator:
     """Scores a retriever against a versioned, graded evaluation dataset."""
 
     def __init__(
-        self, path: str | Path | None = None, token_counter: TokenCounter | None = None
+        self,
+        dataset: "BenchmarkDataset | None" = None,
+        token_counter: TokenCounter | None = None,
     ) -> None:
         """Initialise the evaluator.
 
         Args:
-            path: Explicit path to the cases file. When omitted, discovery
-                applies at ``resolve_path`` time.
+            dataset: A :class:`~chunking_core.dataset.BenchmarkDataset`. When
+                omitted, the default dataset (``CHUNKING_DATASET`` or
+                ``datasets/demo``) is used.
             token_counter: Counter used for the retrieved-token metric. Defaults
                 to the embedding model's tokenizer; inject a deterministic one
                 in tests.
         """
-        self._path = path
+        if dataset is None:
+            from .dataset import BenchmarkDataset
+
+            dataset = BenchmarkDataset.open()
+        self._dataset = dataset
         self._counter = token_counter or TokenCounter()
         self._context_quality = ContextQualityScorer()
+
+    @property
+    def dataset(self) -> "BenchmarkDataset":
+        """The benchmark dataset this evaluator scores against."""
+        return self._dataset
 
     @property
     def tokenizer_name(self) -> str:
@@ -187,71 +200,8 @@ class Evaluator:
         """Collapse whitespace so a passage matches across line breaks."""
         return _WHITESPACE.sub(" ", text).strip()
 
-    def resolve_path(self) -> Path:
-        """Locate the evaluation dataset.
-
-        Resolution order: explicit path, then ``CHUNKING_EVAL_FILE``, then a
-        search upwards for ``data/eval/queries.json``.
-        """
-        override = self._path or os.environ.get("CHUNKING_EVAL_FILE")
-        if override:
-            return Path(override).expanduser().resolve()
-
-        for start in (Path.cwd(), Path(__file__).resolve()):
-            anchor = start if start.is_dir() else start.parent
-            for parent in (anchor, *anchor.parents):
-                candidate = parent / "data" / "eval" / "queries.json"
-                if candidate.exists():
-                    return candidate
-
-        raise FileNotFoundError(
-            "could not find data/eval/queries.json; set CHUNKING_EVAL_FILE or run from the repo root"
-        )
-
-    @classmethod
-    def _passages_from_item(cls, item: dict) -> tuple[RelevantPassage, ...]:
-        """Parse the relevant passages from a dataset entry.
-
-        Accepts the current schema (``relevant_passages`` with per-passage
-        ``text``/``grade``) and the legacy schema (``passages`` list of strings
-        or a single ``passage`` string, both binary, graded as 2).
-        """
-        if "relevant_passages" in item:
-            return tuple(
-                RelevantPassage(
-                    text=entry["text"],
-                    grade=int(entry.get("grade", 2)),
-                    id=str(entry.get("id", "")),
-                )
-                for entry in item["relevant_passages"]
-            )
-        if "passages" in item:
-            return tuple(RelevantPassage(text=text) for text in item["passages"])
-        if "passage" in item:
-            return (RelevantPassage(text=item["passage"]),)
-        return ()
-
-    @classmethod
-    def _case_from_item(cls, item: dict, fallback_id: int) -> EvaluationCase:
-        """Build an ``EvaluationCase`` from one raw dataset entry."""
-        kind = item.get("kind", "")
-        return EvaluationCase(
-            query_id=item.get("query_id", f"q-{fallback_id}"),
-            question=item["question"],
-            passages=cls._passages_from_item(item),
-            kind=kind,
-            document_type=item.get("document_type", kind),
-            difficulty=item.get("difficulty", ""),
-            category=item.get("category", item.get("type", "factual")),
-            split=item.get("split", "dev"),
-            expected_answer=item.get("expected_answer", ""),
-            answer_sources=tuple(item.get("answer_sources", ())),
-            relevant_passage_ids=tuple(item.get("relevant_passage_ids", ())),
-            source_document_ids=tuple(item.get("source_document_ids", ())),
-        )
-
     def load(self, kinds: list[str] | None = None, split: str | None = None) -> list[EvaluationCase]:
-        """Read the evaluation cases.
+        """Read the evaluation cases from the dataset.
 
         Args:
             kinds: Restrict to cases of these corpus kinds. ``None`` loads all.
@@ -261,19 +211,7 @@ class Evaluator:
         Returns:
             The cases, in file order.
         """
-        raw = json.loads(self.resolve_path().read_text(encoding="utf-8"))
-        if isinstance(raw, dict):
-            entries = raw.get("queries", [])
-        else:
-            entries = raw
-
-        cases = [self._case_from_item(item, i) for i, item in enumerate(entries, 1)]
-        if kinds:
-            wanted = {kind.lower() for kind in kinds}
-            cases = [case for case in cases if case.kind in wanted]
-        if split:
-            cases = [case for case in cases if case.split == split]
-        return cases
+        return self._dataset.load_queries(split=split, kinds=kinds)
 
     def score(self, retriever: BaseRetriever, cases: list[EvaluationCase], k: int = 5) -> RetrievalMetrics:
         """Score at a single ``k`` (thin wrapper over ``score_at``)."""

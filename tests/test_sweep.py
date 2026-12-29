@@ -56,7 +56,7 @@ def test_sweep_cli_argument_defaults():
     assert args.split == "dev"
     assert args.k == 5
     assert args.kinds is None
-    assert args.corpus is None
+    assert args.dataset is None
 
 
 def test_sweep_cli_accepts_overrides():

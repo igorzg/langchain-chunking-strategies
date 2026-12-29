@@ -1,0 +1,86 @@
+{
+  "schema": "chunking-eval",
+  "version": "1.0.0",
+  "name": "mini",
+  "provenance": "Adapted from the demo handbook; relevance labels are deterministic span matches, not human judgments.",
+  "queries": [
+    {
+      "query_id": "mini-001",
+      "question": "When are invoices due?",
+      "kind": "markdown",
+      "document_type": "markdown",
+      "difficulty": "easy",
+      "category": "factual",
+      "split": "test",
+      "relevant_passages": [
+        {
+          "text": "due fourteen days after issuance",
+          "grade": 3,
+          "id": "mini-001-p1"
+        }
+      ],
+      "expected_answer": "fourteen days after issuance",
+      "answer_sources": [
+        "handbook.md"
+      ],
+      "relevant_passage_ids": [
+        "mini-001-p1"
+      ],
+      "source_document_ids": [
+        "handbook.md"
+      ]
+    },
+    {
+      "query_id": "mini-002",
+      "question": "What status code is returned when a client bursts?",
+      "kind": "markdown",
+      "document_type": "markdown",
+      "difficulty": "medium",
+      "category": "factual",
+      "split": "test",
+      "relevant_passages": [
+        {
+          "text": "throttled with an HTTP 429 response",
+          "grade": 3,
+          "id": "mini-002-p1"
+        }
+      ],
+      "expected_answer": "HTTP 429 response",
+      "answer_sources": [
+        "handbook.md"
+      ],
+      "relevant_passage_ids": [
+        "mini-002-p1"
+      ],
+      "source_document_ids": [
+        "handbook.md"
+      ]
+    },
+    {
+      "query_id": "mini-003",
+      "question": "How many events does the Growth plan include?",
+      "kind": "markdown",
+      "document_type": "markdown",
+      "difficulty": "easy",
+      "category": "tabular",
+      "split": "dev",
+      "relevant_passages": [
+        {
+          "text": "| Growth | 199 | 2,000,000 | 2 |",
+          "grade": 3,
+          "id": "mini-003-p1"
+        }
+      ],
+      "expected_answer": "2,000,000 events",
+      "answer_sources": [
+        "handbook.md"
+      ],
+      "relevant_passage_ids": [
+        "mini-003-p1"
+      ],
+      "source_document_ids": [
+        "handbook.md"
+      ]
+    }
+  ]
+}

@@ -20,7 +20,7 @@ import argparse
 from chunking_core import CompatibilityGuard, ExperimentRun, RunStore
 from chunking_core.provenance import METRIC_COLUMNS
 
-DEFAULT_RUNS_DIR = "data/runs"
+DEFAULT_RUNS_DIR = "runs"
 
 # Metrics shown in the delta table (the identifiers stored in a run record).
 DELTA_COLUMNS: tuple[str, ...] = (

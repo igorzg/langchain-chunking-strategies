@@ -297,7 +297,7 @@ class LabelDrafts:
             "note": (
                 "NOT human labels. Grades are the dataset's seeded grades and verdicts "
                 "are the LLM judge's own scores. Review each entry, correct it, and "
-                "copy the confirmed rows into data/annotations/human_labels.json."
+                "copy the confirmed rows into datasets/demo/annotations/human_labels.json."
             ),
             "created_at": created_at or _utc_now(),
             "grades": grades,
