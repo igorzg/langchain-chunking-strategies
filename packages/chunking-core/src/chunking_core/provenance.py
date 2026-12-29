@@ -163,6 +163,7 @@ class ExperimentConfig:
         seed: Bootstrap RNG seed.
         resamples: Bootstrap resampling count.
         embedding_model: Embedding model identifier.
+        embedding_provider: Provider kind that served the embeddings (ollama, openai-compatible).
         embedding_model_digest: Ollama digest of the embedding model, when known.
         embedding_base_url: Embedding service endpoint.
         qdrant_url: Vector store endpoint.
@@ -179,6 +180,7 @@ class ExperimentConfig:
     qdrant_url: str
     collection_prefix: str
     embedding_model_digest: str = ""
+    embedding_provider: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         """Return the configuration as a plain dict."""
@@ -193,6 +195,7 @@ class ExperimentConfig:
             "qdrant_url": self.qdrant_url,
             "collection_prefix": self.collection_prefix,
             "embedding_model_digest": self.embedding_model_digest,
+            "embedding_provider": self.embedding_provider,
         }
 
 

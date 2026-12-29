@@ -16,7 +16,7 @@ from __future__ import annotations
 import argparse
 import time
 
-from chunking_core import Corpus, OllamaEmbeddingProvider, ParallelEmbedder
+from chunking_core import Corpus, ParallelEmbedder, ProviderRegistry
 from chunking_core.strategy import ChunkingStrategy
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
@@ -40,7 +40,7 @@ class ThroughputRunner:
         self.overlap = overlap
         self.batch_size = batch_size
         self._embedding_factory = embedding_factory or (
-            lambda: OllamaEmbeddingProvider().embeddings()
+            lambda: ProviderRegistry.create_embedding().embeddings()
         )
         self.texts = self._texts()
 

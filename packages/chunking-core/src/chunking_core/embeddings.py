@@ -51,6 +51,8 @@ class OllamaEmbeddingProvider(EmbeddingProvider):
         cache_path: Optional JSON file to persist the cache to.
     """
 
+    kind = "ollama"
+
     def __init__(
         self,
         model: str | None = None,

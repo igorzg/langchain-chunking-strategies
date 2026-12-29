@@ -63,6 +63,7 @@ packages/
       hybrid.py               BM25Index, HybridRetriever — dense + sparse RRF fusion
       bootstrap.py            Bootstrap, Interval — confidence intervals
       chat.py                 ChatModel, OllamaChat — chat completion seam
+      providers.py            ProviderRegistry, OpenAICompatibleChat, AnthropicChat, OpenAICompatibleEmbeddings
       checkpoint.py           RunCheckpoint — resume long runs
       logging.py              StructuredLogger — event key=value lines
       metadata.py             MetadataEnricher — chunk IDs, offsets, hashes
@@ -129,7 +130,9 @@ example is a subclass that only says how it chunks:
 | `Stopwatch` / `TimedRetriever` | timing primitive and per-query latency recorder |
 | `RagEvaluator` / `RagReport` | end-to-end answer evaluation: retrieve → generate → judge |
 | `DeterministicAnswerGenerator` / `DeterministicAnswerJudge` | offline extractive generator and lexical judge |
-| `OllamaAnswerGenerator` / `OllamaChat` | grounded generative answerer and the chat completion client |
+| `ChatAnswerGenerator` (`OllamaAnswerGenerator` alias) | grounded generative answerer for any chat model |
+| `OllamaChat` / `OpenAICompatibleChat` / `AnthropicChat` | chat clients: native Ollama, OpenAI-compatible APIs, Anthropic `/v1/messages` |
+| `ProviderRegistry` | provider names → endpoint, env vars and default models; builds chat/embedding clients |
 | `LLMJudgeEvaluator` / `LLMJudgeReport` | aggregates LLM-as-judge 0–5 verdicts (not ground truth) |
 | `LLMAnswerJudge` / `LLMJudgePrompt` | the judge prompt and parse seam |
 | `Bootstrap` / `Interval` | confidence intervals and paired comparisons |
@@ -241,6 +244,11 @@ uv run strategy-02-recursive --mode all
 
 `uv sync --all-packages` matters: a plain `uv sync` at the workspace root installs only
 the root project, which has no dependencies of its own.
+
+Configuration is environment-only. `.env.example` lists every provider, model and
+embedding variable with its default and resolution order; `uv run` does not auto-load a
+`.env`, so pass it explicitly: `UV_ENV_FILE=.env uv run <command>` (or export the
+variables in your shell).
 
 ## Running an example
 
@@ -446,15 +454,47 @@ A real generative model can take either role:
 ```bash
 docker exec chunking-ollama ollama pull qwen2.5:3b          # once, ~1.9 GB
 make rag-eval-llm
-# == uv run chunking-rag-eval --generator ollama --judge llm --chat-model qwen2.5:3b \
-#      --json data/runs/rag-llm.json
+# == uv run chunking-rag-eval --generator model --judge llm --provider ollama \
+#      --chat-model qwen2.5:3b --json data/runs/rag-llm.json
 ```
 
-`OllamaAnswerGenerator` answers grounded on the numbered evidence and cites the numbers it
+`ChatAnswerGenerator` answers grounded on the numbered evidence and cites the numbers it
 used (`[1]`); `LLMJudgeEvaluator` scores each answer 0-5 on faithfulness, completeness and
 relevance; the lexical metrics are computed on the same answers in the same pass, without
-generating twice. `--generator ollama` alone runs lexical metrics on generated answers;
-`--judge llm` alone judges the extractive answers.
+generating twice. `--generator model` alone runs lexical metrics on generated answers;
+`--judge llm` alone judges the extractive answers (`--generator ollama` is a legacy alias
+for `model`).
+
+### Chat and embedding providers
+
+`--provider` (or `CHAT_PROVIDER`) picks the chat model, and `EMBED_PROVIDER` picks the
+embeddings model. Every provider that offers an OpenAI-compatible API shares one client
+(`OpenAICompatibleChat` / `OpenAICompatibleEmbeddings`); Anthropic has its own
+`/v1/messages` client and no embeddings API; Ollama keeps its native client.
+
+| Provider | Kind | Default base URL | Key env | Default chat model | Embeddings |
+|---|---|---|---|---|---|
+| `ollama` | native | `http://localhost:11434` | – | `qwen2.5:3b` | yes (`nomic-embed-text`) |
+| `openai` | OpenAI-compatible | `https://api.openai.com/v1` | `OPENAI_API_KEY` | `gpt-4o-mini` | yes (`text-embedding-3-small`) |
+| `openai-compatible` | OpenAI-compatible | `OPENAI_COMPATIBLE_BASE_URL` | `OPENAI_COMPATIBLE_API_KEY` (optional) | `OPENAI_COMPATIBLE_MODEL` | yes |
+| `vllm` | OpenAI-compatible | `http://localhost:8000/v1` | `VLLM_API_KEY` (optional, `EMPTY`) | `VLLM_MODEL` | yes |
+| `lmstudio` | OpenAI-compatible | `http://localhost:1234/v1` | `LMSTUDIO_API_KEY` (optional, `lm-studio`) | `LMSTUDIO_MODEL` | yes |
+| `gemini` | OpenAI-compatible | `https://generativelanguage.googleapis.com/v1beta/openai` | `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) | `gemini-2.5-flash` | yes (`text-embedding-004`) |
+| `qwen` | OpenAI-compatible | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` | `DASHSCOPE_API_KEY` (or `QWEN_API_KEY`) | `qwen-plus` | yes (`text-embedding-v3`) |
+| `deepseek` | OpenAI-compatible | `https://api.deepseek.com/v1` | `DEEPSEEK_API_KEY` | `deepseek-chat` | **no** |
+| `anthropic` | Anthropic | `https://api.anthropic.com` | `ANTHROPIC_API_KEY` | `claude-sonnet-4-5` | **no** |
+
+Model resolution: `--chat-model`, then `<PROVIDER>_MODEL`, then `CHAT_MODEL`, then the
+default; embeddings use `EMBED_MODEL`. Base URLs and keys resolve from env the same way
+(`--base-url` overrides). Example: `--provider openai --chat-model gpt-4o-mini` with
+`OPENAI_API_KEY` exported; vLLM: `--provider vllm --chat-model my-model` (or `VLLM_MODEL`).
+
+```bash
+# Chat via OpenAI, embeddings via the local Ollama
+CHAT_PROVIDER=openai OPENAI_API_KEY=sk-... uv run chunking-rag-eval --generator model --judge llm
+# Retrieval through any OpenAI-compatible embeddings endpoint
+EMBED_PROVIDER=openai OPENAI_API_KEY=sk-... uv run chunking-benchmark --kinds markdown --ks 5
+```
 
 `RagEvaluator` computes eight metrics (all `[0,1]`):
 
@@ -490,7 +530,7 @@ leads at 53.7%) and `retrieval_to_answer_consistency` (51.9%).
 
 ### LLM-as-judge with a real model
 
-Run with `--generator ollama --judge llm --chat-model qwen2.5:3b` (`test` split, `k=5`,
+Run with `--generator model --judge llm --provider ollama --chat-model qwen2.5:3b` (`test` split, `k=5`,
 `n=11` per strategy, 88/88 verdicts parsed):
 
 | Strategy | faithfulness | completeness | relevance | mean |
@@ -529,8 +569,8 @@ gitignored (generated, machine-specific), so it is not shipped in the repository
 - **Different scale from the lexical metrics** — 0–5 ordinal scores, not `[0,1]` token
   overlap; do not average the two together.
 
-`LLMAnswerJudge` and `LLMJudgePrompt` are the seam; `OllamaChat` is the chat client
-(`OLLAMA_BASE_URL`, default `http://localhost:11434`).
+`LLMAnswerJudge` and `LLMJudgePrompt` are the seam; the chat client comes from
+`ProviderRegistry.create_chat` (`--provider`, default `CHAT_PROVIDER` or ollama).
 
 ## Reports D and E
 
@@ -709,13 +749,15 @@ wiring), `strategy` (defaults, CLI, run flow, benchmark retriever), `sweep`, `em
 `vectorstore` naming, `evaluate` (metric math), `bootstrap` (intervals and paired
 comparisons), `metadata` (chunk IDs, offsets, hashes), `operational` (timing, latency,
 percentiles, storage estimate), `provenance` (run records, compatibility guard),
-`rag_eval` (answer metrics, extractive generator, Ollama generator citation parsing,
+`rag_eval` (answer metrics, extractive generator, chat-generator citation parsing,
 LLM-judge prompt/parse, verdict aggregation), `chat` (OllamaChat request shape, retries,
-failures), `context_quality`, `rerank`, `checkpoint`, `logging`, `retrieval` metrics
+failures), `providers` (registry resolution, OpenAI-compatible chat and embeddings,
+Anthropic chat, env/flag precedence, error paths), `context_quality`, `rerank`, `checkpoint`,
+`logging`, `retrieval` metrics
 validation, and `benchmark.compare` / `benchmark.rag` / `benchmark.report` /
 `benchmark.ablation` CLI surfaces, plus the eight strategies' contracts and dataset
-integrity checks (every evidence passage must exist in a corpus document). 349 offline tests,
-~2.7s, **83% line coverage** (`make coverage`, fails under 80%), plus 7 live
+integrity checks (every evidence passage must exist in a corpus document). 378 offline tests,
+~2.7s, **85% line coverage** (`make coverage`, fails under 80%), plus 7 live
 integration tests (`make test-integration`).
 
 ## Measured on this corpus

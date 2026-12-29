@@ -5,8 +5,9 @@ an answer, and scores it. The answer generator and the judge are selectable:
 
 - ``--generator extractive`` (default): the deterministic extractive baseline
   picks the best-matching retrieved sentence. No model, offline.
-- ``--generator ollama``: a real chat model answers, grounded on the retrieved
-  evidence and citing chunk numbers (``[1]``).
+- ``--generator model`` (``ollama`` is a legacy alias): a real chat model
+  answers, grounded on the retrieved evidence and citing chunk numbers
+  (``[1]``).
 - ``--judge lexical`` (default): deterministic token-overlap metrics.
 - ``--judge llm``: an LLM-as-judge scores faithfulness, completeness and
   relevance on a 0-5 scale; the lexical report is computed on the same answers
@@ -15,10 +16,17 @@ an answer, and scores it. The answer generator and the judge are selectable:
 The LLM-as-judge is a *secondary* signal — prompt-sensitive and self-reported
 by a model; it is not ground truth.
 
+The chat model comes from ``--provider``: ``openai``, ``openai-compatible``,
+``vllm``, ``lmstudio``, ``gemini``, ``qwen``, ``deepseek``, ``anthropic`` or
+``ollama``. Providers with an OpenAI-compatible API share one client;
+``--base-url`` overrides the endpoint and API keys come from environment
+variables (``OPENAI_API_KEY``, ``ANTHROPIC_API_KEY``, ...).
+
 Usage::
 
     uv run chunking-rag-eval                              # offline extractive + lexical
-    uv run chunking-rag-eval --generator ollama --judge llm --chat-model qwen2.5:3b
+    uv run chunking-rag-eval --generator model --judge llm --provider ollama --chat-model qwen2.5:3b
+    uv run chunking-rag-eval --generator model --judge llm --provider openai --chat-model gpt-4o-mini
     uv run chunking-rag-eval --split test --k 5 --json data/runs/rag.json
 """
 
@@ -27,6 +35,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import os
 from pathlib import Path
 
 from chunking_core import (
@@ -39,14 +48,14 @@ from chunking_core import (
     LLMJudgeEvaluator,
     LLMJudgeReport,
     OllamaAnswerGenerator,
-    OllamaChat,
+    ProviderRegistry,
     RagEvaluator,
     RagReport,
     RunCheckpoint,
     Settings,
     StructuredLogger,
 )
-from chunking_core.chat import DEFAULT_CHAT_MODEL, ollama_model_digest
+from chunking_core.chat import ollama_model_digest
 from benchmark.main import DEFAULT_KINDS, STRATEGIES
 
 # Answer metrics shown in the table, in display order.
@@ -83,7 +92,9 @@ class RagBenchmarkRunner:
         json_path: str | None = None,
         generator: str = "extractive",
         judge: str = "lexical",
-        chat_model: str = DEFAULT_CHAT_MODEL,
+        chat_model: str | None = None,
+        provider: str | None = None,
+        base_url: str | None = None,
         ollama_url: str | None = None,
         checkpoint_path: str | None = None,
     ) -> None:
@@ -94,18 +105,29 @@ class RagBenchmarkRunner:
         self.json_path = json_path
         self.generator = generator
         self.judge = judge
-        self.chat_model = chat_model
-        self.ollama_url = ollama_url
+        self.provider = provider or os.environ.get("CHAT_PROVIDER") or "ollama"
+        self.chat_model = chat_model or ProviderRegistry.resolve_chat_model(
+            ProviderRegistry.chat_spec(self.provider)
+        )
+        self.base_url = base_url or ollama_url
+        self.ollama_url = self.base_url
         self.checkpoint = RunCheckpoint(checkpoint_path) if checkpoint_path else None
         self.log = StructuredLogger("benchmark.rag")
         self._dataset: DatasetInfo | None = None
         self.warnings: list[str] = []
 
-    def _chat(self) -> OllamaChat:
-        return OllamaChat(model=self.chat_model, base_url=self.ollama_url)
+    def _chat(self):
+        """Build the chat model for the configured provider."""
+        return ProviderRegistry.create_chat(
+            provider=self.provider, model=self.chat_model, base_url=self.base_url
+        )
+
+    def _uses_chat_model(self) -> bool:
+        """True when the run needs a chat model (model generator or LLM judge)."""
+        return self.judge == "llm" or self.generator in ("ollama", "model")
 
     def _build_generator(self):
-        if self.generator == "ollama":
+        if self.generator in ("ollama", "model"):
             return OllamaAnswerGenerator(self._chat())
         return DeterministicAnswerGenerator()
 
@@ -164,7 +186,7 @@ class RagBenchmarkRunner:
         chat = self._chat()
         generator = (
             OllamaAnswerGenerator(chat)
-            if self.generator == "ollama"
+            if self.generator in ("ollama", "model")
             else DeterministicAnswerGenerator()
         )
         llm_evaluator = LLMJudgeEvaluator(
@@ -257,10 +279,11 @@ class RagBenchmarkRunner:
             "version": "1.0.0",
             "generator": self.generator,
             "judge": self.judge,
+            "chat_provider": self.provider,
             "chat_model": self.chat_model if self.chat_model else "",
             "chat_model_digest": (
-                ollama_model_digest(self.chat_model, self.ollama_url)
-                if self.chat_model and (self.judge == "llm" or self.generator == "ollama")
+                ollama_model_digest(self.chat_model, self.base_url)
+                if self.provider == "ollama" and self.chat_model and self._uses_chat_model()
                 else ""
             ),
             "warnings": list(self.warnings),
@@ -351,9 +374,9 @@ class RagBenchmarkCli:
         )
         self._parser.add_argument(
             "--generator",
-            choices=["extractive", "ollama"],
+            choices=["extractive", "model", "ollama"],
             default="extractive",
-            help="answer generator: deterministic extractive baseline, or a real chat model via Ollama",
+            help="answer generator: extractive baseline, or a real chat model (ollama is a legacy alias for model)",
         )
         self._parser.add_argument(
             "--judge",
@@ -362,14 +385,25 @@ class RagBenchmarkCli:
             help="answer judge: deterministic lexical metrics, or an LLM-as-judge (0-5)",
         )
         self._parser.add_argument(
+            "--provider",
+            choices=list(ProviderRegistry.names()),
+            default=None,
+            help="chat provider; default CHAT_PROVIDER or ollama",
+        )
+        self._parser.add_argument(
             "--chat-model",
-            default=DEFAULT_CHAT_MODEL,
-            help="Ollama chat model used when --generator ollama or --judge llm",
+            default=None,
+            help="chat model; default is the provider's default (e.g. qwen2.5:3b for ollama)",
+        )
+        self._parser.add_argument(
+            "--base-url",
+            default=None,
+            help="base URL override for the chat provider",
         )
         self._parser.add_argument(
             "--ollama-url",
             default=None,
-            help="Ollama endpoint (default: OLLAMA_BASE_URL or http://localhost:11434)",
+            help="deprecated alias for --base-url (Ollama endpoint)",
         )
         self._parser.add_argument(
             "--checkpoint",
@@ -392,7 +426,9 @@ class RagBenchmarkCli:
             json_path=args.json_path,
             generator=args.generator,
             judge=args.judge,
+            provider=args.provider,
             chat_model=args.chat_model,
+            base_url=args.base_url,
             ollama_url=args.ollama_url,
             checkpoint_path=args.checkpoint,
         ).run()

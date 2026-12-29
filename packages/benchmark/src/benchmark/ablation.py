@@ -40,6 +40,7 @@ from chunking_core import (
     HybridRetriever,
     LexicalReranker,
     OllamaEmbeddingProvider,
+    ProviderRegistry,
     QdrantStore,
     RerankingRetriever,
     Settings,
@@ -105,7 +106,10 @@ class AblationRunner:
 
     def _evaluate(self, chunks, collection: str, retriever=None, embeddings=None):
         """Index chunks, score with ``retriever`` (or the store's), drop the store."""
-        embeddings = embeddings if embeddings is not None else OllamaEmbeddingProvider().embeddings()
+        embeddings = (
+            embeddings if embeddings is not None
+            else ProviderRegistry.create_embedding().embeddings()
+        )
         store = QdrantStore(embeddings, collection, reset=True)
         store.add(chunks)
         try:
@@ -139,7 +143,7 @@ class AblationRunner:
     def rerank(self, size: int = 800, overlap: int = 120) -> list[AblationRow]:
         """Same chunks: plain retrieval vs lexical reranking of the top 10."""
         chunks = self._chunks(size=size, overlap=overlap)
-        embeddings = OllamaEmbeddingProvider().embeddings()
+        embeddings = ProviderRegistry.create_embedding().embeddings()
         store = QdrantStore(embeddings, "ablation-rerank", reset=True)
         store.add(chunks)
         try:
@@ -160,7 +164,7 @@ class AblationRunner:
         and candidates (10) are held identical.
         """
         chunks = self._chunks(size=size, overlap=overlap)
-        embeddings = OllamaEmbeddingProvider().embeddings()
+        embeddings = ProviderRegistry.create_embedding().embeddings()
         store = QdrantStore(embeddings, "ablation-hybrid", reset=True)
         store.add(chunks)
         try:

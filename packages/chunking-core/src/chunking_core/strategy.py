@@ -28,7 +28,7 @@ from langchain_core.documents import Document
 
 from .config import Settings, SettingsParser
 from .corpus import Corpus
-from .embeddings import OllamaEmbeddingProvider
+from .providers import ProviderRegistry
 from .evaluate import Evaluator
 from .pipeline import RetrievalPipeline
 from .report import ChunkReporter
@@ -229,7 +229,7 @@ class ChunkingStrategy(ABC):
             A pipeline bound to this strategy's collection. Constructing it
             connects to Qdrant, so this fails when no server is running.
         """
-        embeddings = OllamaEmbeddingProvider()
+        embeddings = ProviderRegistry.create_embedding()
         collection = self.settings.collection or QdrantStore.collection_name(self.name)
         return RetrievalPipeline(
             embeddings=embeddings,

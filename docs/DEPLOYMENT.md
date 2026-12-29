@@ -21,7 +21,12 @@ Environment variables (all optional):
 | `QDRANT_URL` | vector store endpoint | `http://localhost:6333` |
 | `QDRANT_COLLECTION_PREFIX` | collection name prefix | `chunking` |
 | `OLLAMA_BASE_URL` | Ollama endpoint | `http://localhost:11434` |
+| `CHAT_PROVIDER` | chat provider: ollama, openai, openai-compatible, vllm, lmstudio, gemini, qwen, deepseek, anthropic | `ollama` |
+| `EMBED_PROVIDER` | embeddings provider (same names; anthropic/deepseek have no embeddings API) | `ollama` |
 | `EMBED_MODEL` | embedding model | `nomic-embed-text` |
+| `CHAT_MODEL` | chat model override | provider default |
+| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` / `DASHSCOPE_API_KEY` / `DEEPSEEK_API_KEY` | provider API keys | – |
+| `OPENAI_COMPATIBLE_BASE_URL` / `VLLM_BASE_URL` / `LMSTUDIO_BASE_URL` plus `<PROVIDER>_MODEL` | endpoint and model for OpenAI-compatible servers | provider defaults |
 | `CHUNKING_CORPUS_DIR` | corpus directory override | repo `data/corpus` |
 | `CHUNKING_EVAL_FILE` | evaluation dataset override | repo `data/eval/queries.json` |
 | `CHUNKING_ALLOW_TOKENIZER_DOWNLOAD` | set `0` to forbid the HF tokenizer fetch | `1` |

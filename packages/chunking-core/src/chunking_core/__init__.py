@@ -40,6 +40,14 @@ from .performance import (
     LazyChunker,
     ParallelEmbedder,
 )
+from .providers import (
+    AnthropicChat,
+    OpenAICompatibleChat,
+    OpenAICompatibleEmbeddings,
+    OpenAICompatibleEmbeddingProvider,
+    ProviderRegistry,
+    ProviderSpec,
+)
 from .provenance import (
     CompatibilityGuard,
     DatasetInfo,
@@ -63,6 +71,7 @@ from .rag_eval import (
     LLMJudgePrompt,
     LLMJudgeReport,
     LLMVerdict,
+    ChatAnswerGenerator,
     OllamaAnswerGenerator,
     RagEvaluator,
     RagReport,
@@ -122,7 +131,14 @@ __all__ = [
     "LLMJudgeReport",
     "LLMVerdict",
     "MetadataEnricher",
+    "ChatAnswerGenerator",
     "OllamaAnswerGenerator",
+    "AnthropicChat",
+    "OpenAICompatibleChat",
+    "OpenAICompatibleEmbeddings",
+    "OpenAICompatibleEmbeddingProvider",
+    "ProviderRegistry",
+    "ProviderSpec",
     "OllamaChat",
     "ollama_model_digest",
     "OllamaEmbeddingProvider",

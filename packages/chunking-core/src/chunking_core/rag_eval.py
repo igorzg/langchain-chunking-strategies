@@ -244,8 +244,11 @@ class DeterministicAnswerGenerator(AnswerGenerator):
         return GeneratedAnswer(text=best_sentence, cited_chunk_ids=(best_chunk,))
 
 
-class OllamaAnswerGenerator(AnswerGenerator):
-    """Grounded generative answerer backed by a chat model.
+class ChatAnswerGenerator(AnswerGenerator):
+    """Grounded generative answerer backed by any chat model.
+
+    Works with every :class:`~chunking_core.chat.ChatModel` (Ollama,
+    OpenAI-compatible, Anthropic) because it only needs ``chat(prompt) -> str``.
 
     Prompts the model to answer only from the numbered evidence and to cite
     the evidence it used in square brackets (``[1]``). Those markers are parsed
@@ -253,8 +256,8 @@ class OllamaAnswerGenerator(AnswerGenerator):
     citations do not pollute the token-based metrics.
 
     Args:
-        chat: A chat model (see ``chunking_core.chat``) or any callable taking
-            a prompt and returning the reply text.
+        chat: A chat model (see ``chunking_core.chat`` / ``chunking_core.providers``)
+            or any callable taking a prompt and returning the reply text.
     """
 
     _CITATION = re.compile(r"\[(\d+)\]")
@@ -316,6 +319,10 @@ class OllamaAnswerGenerator(AnswerGenerator):
         raw = self._chat(self.build_prompt(question, contexts))
         cleaned, cited = self.parse_citations(raw, contexts)
         return GeneratedAnswer(text=cleaned, cited_chunk_ids=cited)
+
+
+OllamaAnswerGenerator = ChatAnswerGenerator
+"""Deprecated alias of :class:`ChatAnswerGenerator` (chat-model agnostic)."""
 
 
 class AnswerJudge(ABC):

@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-from chunking_core import ChunkingStrategy, OllamaEmbeddingProvider, SettingsParser
+from chunking_core import ChunkingStrategy, ProviderRegistry, SettingsParser
 from langchain_core.documents import Document
 from langchain_experimental.text_splitter import SemanticChunker
 
@@ -81,7 +81,7 @@ class SemanticStrategy(ChunkingStrategy):
             than with ``chunk_size``.
         """
         splitter = SemanticChunker(
-            OllamaEmbeddingProvider().embeddings(),
+            ProviderRegistry.create_embedding().embeddings(),
             breakpoint_threshold_type=self.settings.extras.get("threshold_type", "percentile"),
             breakpoint_threshold_amount=self.settings.extras.get("threshold", 95.0),
         )

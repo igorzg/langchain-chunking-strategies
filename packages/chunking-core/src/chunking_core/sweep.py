@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from .corpus import Corpus
-from .embeddings import OllamaEmbeddingProvider
+from .providers import ProviderRegistry
 from .evaluate import Evaluator
 from .strategy import ChunkingStrategy
 from .vectorstore import QdrantStore
@@ -85,7 +85,7 @@ class TuningSweep:
         self.kinds = kinds
         self.split = split
         self.k = k
-        self._embeddings = OllamaEmbeddingProvider()
+        self._embeddings = ProviderRegistry.create_embedding()
 
     def run(self) -> list[SweepResult]:
         """Run every size/overlap combination and score it.

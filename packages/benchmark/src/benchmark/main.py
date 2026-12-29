@@ -44,7 +44,7 @@ from chunking_core import (
     Evaluator,
     ExperimentConfig,
     ExperimentRun,
-    OllamaEmbeddingProvider,
+    ProviderRegistry,
     OperationalMetrics,
     OperationalProfiler,
     RetrievalMetrics,
@@ -292,7 +292,7 @@ class BenchmarkRunner:
         if not self.save:
             return None
 
-        embeddings = OllamaEmbeddingProvider()
+        embeddings = ProviderRegistry.create_embedding()
         config = ExperimentConfig(
             kinds=list(self.kinds),
             split=self.split,
@@ -303,7 +303,12 @@ class BenchmarkRunner:
             embedding_base_url=embeddings.base_url,
             qdrant_url=os.environ.get("QDRANT_URL", DEFAULT_URL),
             collection_prefix=os.environ.get("QDRANT_COLLECTION_PREFIX", DEFAULT_PREFIX),
-            embedding_model_digest=ollama_model_digest(embeddings.model, embeddings.base_url),
+            embedding_model_digest=(
+                ollama_model_digest(embeddings.model, embeddings.base_url)
+                if getattr(embeddings, "kind", "") == "ollama"
+                else ""
+            ),
+            embedding_provider=str(getattr(embeddings, "kind", "")),
         )
         dataset = DatasetInfo.from_file(evaluator.resolve_path(), query_count=query_count)
         recorder = RunRecorder(self.runs_dir)

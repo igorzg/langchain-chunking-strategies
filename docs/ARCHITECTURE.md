@@ -32,6 +32,7 @@ packages/chunking-core/src/chunking_core/
   operational.py      Stopwatch, TimedRetriever, OperationalProfiler
   provenance.py       ExperimentRun, RunRecorder, RunStore, CompatibilityGuard
   chat.py             ChatModel / OllamaChat
+  providers.py        ProviderRegistry, OpenAICompatibleChat, AnthropicChat, OpenAICompatibleEmbeddings
   rag_eval.py         RagEvaluator, generators, judges, LLMJudgeEvaluator
   checkpoint.py       RunCheckpoint     — resumable long runs
   logging.py          StructuredLogger  — event key=value lines

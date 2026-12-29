@@ -50,7 +50,9 @@ def test_cli_defaults():
     assert args.json_path is None
     assert args.generator == "extractive"
     assert args.judge == "lexical"
-    assert args.chat_model == "qwen2.5:3b"
+    assert args.chat_model is None  # resolved from the provider at runner construction
+    assert args.provider is None
+    assert args.base_url is None
     assert args.ollama_url is None
 
 
@@ -64,6 +66,8 @@ def test_cli_accepts_overrides():
             "--generator", "ollama",
             "--judge", "llm",
             "--chat-model", "llama3:8b",
+            "--provider", "openai",
+            "--base-url", "https://api.openai.com/v1",
             "--ollama-url", "http://ollama:11434",
         ]
     )
@@ -74,6 +78,8 @@ def test_cli_accepts_overrides():
     assert args.generator == "ollama"
     assert args.judge == "llm"
     assert args.chat_model == "llama3:8b"
+    assert args.provider == "openai"
+    assert args.base_url == "https://api.openai.com/v1"
     assert args.ollama_url == "http://ollama:11434"
 
 
@@ -212,3 +218,35 @@ def test_llm_failures_become_warnings():
         if rep.failed:
             runner.warnings.append(f"{display}: {rep.failed}/{rep.queries} judge verdicts unparseable")
     assert runner.warnings == ["01 Fixed character: 1/2 judge verdicts unparseable"]
+
+
+def test_runner_uses_provider_for_chat(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    runner = RagBenchmarkRunner(
+        kinds=["markdown"], split="test", k=5,
+        provider="openai", chat_model="gpt-4o-mini", generator="model", judge="llm",
+    )
+    chat = runner._chat()
+    assert type(chat).__name__ == "OpenAICompatibleChat"
+    assert chat.model == "gpt-4o-mini"
+    assert chat.base_url == "https://api.openai.com/v1"
+    payload = runner._json_payload()
+    assert payload["chat_provider"] == "openai"
+    assert payload["chat_model"] == "gpt-4o-mini"
+    assert payload["chat_model_digest"] == ""
+
+
+def test_generator_model_name_uses_chat_model(monkeypatch):
+    from chunking_core import ChatAnswerGenerator
+
+    runner = RagBenchmarkRunner(
+        kinds=["markdown"], split="test", k=5, generator="model", judge="lexical",
+    )
+    assert isinstance(runner._build_generator(), ChatAnswerGenerator)
+
+
+def test_runner_default_provider_is_ollama(monkeypatch):
+    monkeypatch.delenv("CHAT_PROVIDER", raising=False)
+    runner = RagBenchmarkRunner(kinds=["markdown"], split="test", k=5)
+    assert runner.provider == "ollama"
+    assert type(runner._chat()).__name__ == "OllamaChat"
