@@ -20,11 +20,16 @@ Metric definitions (passage-level, graded):
 - **Retrieved tokens** — average token budget returned per query.
 
 Relevance is still detected by literal containment (a chunk is relevant to a
-passage when it contains that passage, whitespace-normalised). The *grades* are
-real and feed NDCG/IDCG, but the relevance *labels* are deterministic span
-matches, not yet human judgments — see the dataset's provenance note. This is the
-one place the framework still leans on exact matching, and it is being replaced by
-explicit relevance judgments in the dataset rather than hidden.
+passage when it contains that passage, whitespace-normalised). A passage with
+grade ``0`` is non-relevant: it is ignored as an evidence target, so it cannot
+make a chunk relevant and is excluded from the recall denominator. Grades are
+read from the case (the dataset's ``queries.yaml`` with any ``relevance.yaml``
+override already applied by ``BenchmarkDataset.load_queries``).
+
+The relevance *labels* are deterministic span matches, not yet human judgments —
+see the dataset's provenance note. This is the one place the framework still
+leans on exact matching, and it is being replaced by explicit relevance judgments
+in the dataset rather than hidden.
 """
 
 from __future__ import annotations
@@ -252,7 +257,10 @@ class Evaluator:
         per_query: list[dict[str, Any]] = []
 
         for case, found_norm, found_docs in normalized_cases:
-            passages = case.passages
+            # Grade 0 means non-relevant: such a passage is not an evidence
+            # target (it cannot make a chunk relevant, and it is not counted in
+            # the recall denominator). Grades 1-3 are relevant evidence.
+            passages = tuple(passage for passage in case.passages if passage.grade > 0)
             targets = [self.normalize(passage.text) for passage in passages]
             n = len(passages)
 

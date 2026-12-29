@@ -30,7 +30,11 @@ queries over the six-file corpus. Each query carries:
   hierarchical, across-documents)
 - `split` — `train` (14), `dev` (45), `test` (75)
 - `relevant_passages` — each with `id`, `text`, `grade`; a query has one or
-  more passages (multi-passage questions describe answers spread over chunks)
+  more passages (multi-passage questions describe answers spread over chunks).
+  A grade of `0` marks a non-relevant passage: it is ignored by the evaluator
+  (no evidence target, excluded from the recall denominator). External
+  ``relevance.yaml`` grades override these by passage id when the dataset is
+  loaded (`BenchmarkDataset.load_queries`).
 - `relevant_passage_ids`, `source_document_ids`, `expected_answer`,
   `answer_sources`
 

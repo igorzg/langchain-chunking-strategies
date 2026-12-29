@@ -18,7 +18,7 @@ unreachable and uses a throwaway collection that is dropped afterwards.
 
 ## Coverage
 
-421 offline tests, ~2.7 s, **~85% line coverage** (`make coverage`, fails under 80%), plus
+427 offline tests, ~2.7 s, **~85% line coverage** (`make coverage`, fails under 80%), plus
 7 live integration tests (`make test-integration`).
 
 Covered areas:

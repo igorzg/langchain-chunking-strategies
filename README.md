@@ -2,6 +2,13 @@
 
 - [`SAMPLE DATASET RESULTS`](docs/RESULTS.md).
 
+## Guide
+
+[![LangChain Chunking Strategies — A Practical Guide (PDF, 18 pages)](docs/assets/guide-cover.png)](LangChain-Chunking-Strategies-A-Practical-Guide.pdf)
+
+📄 **[LangChain Chunking Strategies — A Practical Guide (PDF, 18 pages)](LangChain-Chunking-Strategies-A-Practical-Guide.pdf)** —
+the source guide this repository implements.
+
 Every chunking strategy from *LangChain Chunking Strategies: A Practical Guide*, as a
 separate package in a [uv](https://docs.astral.sh/uv/) workspace, plus an end-to-end
 retrieval pipeline backed by **Qdrant** and **Ollama** so the strategies can be compared

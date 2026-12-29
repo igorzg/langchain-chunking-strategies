@@ -167,3 +167,45 @@ def test_per_query_details_carry_bootstrap_keys():
     detail = make_evaluator().score(retriever, cases, k=5).details[0]
     for key in ("hit", "recall", "precision", "rr", "ndcg", "ap", "rank", "retrieved_tokens"):
         assert key in detail
+
+
+def test_grade_zero_passage_is_not_relevant():
+    cases = [
+        EvaluationCase(
+            query_id="q",
+            question="q",
+            passages=(
+                RelevantPassage("alpha", grade=0),
+                RelevantPassage("beta", grade=2),
+            ),
+            kind="x",
+        )
+    ]
+    retriever = FakeRetriever({"q": [Document(page_content="alpha gamma")]})
+    metrics = make_evaluator().score(retriever, cases, k=5)
+
+    # alpha is grade 0 -> not an evidence target, so the chunk is not relevant
+    assert metrics.hit_rate == 0.0
+    assert metrics.mrr == 0.0
+    assert metrics.recall == 0.0
+    assert metrics.ndcg == 0.0
+
+
+def test_grade_zero_excluded_from_recall_denominator():
+    cases = [
+        EvaluationCase(
+            query_id="q",
+            question="q",
+            passages=(
+                RelevantPassage("alpha", grade=0),
+                RelevantPassage("beta", grade=3),
+            ),
+            kind="x",
+        )
+    ]
+    retriever = FakeRetriever({"q": [Document(page_content="beta only")]})
+    metrics = make_evaluator().score(retriever, cases, k=5)
+
+    # beta (the only graded passage) was found -> recall 1.0, not 0.5
+    assert metrics.hit_rate == 1.0
+    assert metrics.recall == 1.0

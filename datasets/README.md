@@ -24,7 +24,7 @@ All four files are loaded by `chunking_core.dataset.BenchmarkDataset`:
 |---|---|---|
 | `manifest.yaml` | `dataset.metadata()` | `DatasetMetadata` |
 | `queries.yaml` | `dataset.load_queries(split, kinds)` | `list[EvaluationCase]` |
-| `relevance.yaml` | `dataset.load_relevance()` | `dict[query_id, dict[passage_id, grade]]` |
+| `relevance.yaml` | `dataset.load_relevance()`; grades applied in `load_queries()` | `dict[query_id, dict[passage_id, grade]]` |
 | `annotations/human_labels.yaml` | `annotation.AnnotationStore(path)` | grades + verdicts |
 
 ---
@@ -99,7 +99,7 @@ Top-level wrapper, then one entry per query:
 | Field | Required | Default | Meaning |
 |---|---|---|---|
 | `text` | **yes** | — | the evidence passage; a retrieved chunk is relevant when it contains this verbatim, whitespace-normalised |
-| `grade` | no | `2` | relevance grade `0–3` (0 non-relevant … 3 highly relevant); feeds graded NDCG and its ideal ranking |
+| `grade` | no | `2` | relevance grade `0–3` (0 non-relevant … 3 highly relevant); feeds graded NDCG and its ideal ranking. Grade `0` is ignored by the evaluator: the passage cannot make a chunk relevant and is excluded from the recall denominator |
 | `id` | recommended | `""` | stable passage id (`<query_id>-p<n>`); used by `relevance.yaml` and annotations |
 
 ```yaml
@@ -149,11 +149,11 @@ mini-003:
 API: `BenchmarkDataset.load_relevance()` returns `dict[query_id, dict[passage_id, grade]]`
 — the embedded grades first, then the `relevance.yaml` overlay merged on top per passage.
 
-> **Note:** `load_relevance()` is the API for the merged view. The scoring path
-> (`Evaluator.score`) currently takes grades from each `EvaluationCase`'s
-> `relevant_passages[].grade` (i.e. from `queries.yaml`), so an external `relevance.yaml`
-> does not by itself change benchmark scores. To change scoring grades, apply them into
-> `queries.yaml` (for example with `RelevanceApplier` from the annotations file, below).
+**Wired into scoring:** `load_queries()` applies the external grades to each case's
+`relevant_passages[].grade` (matched by passage `id`) before returning cases, so
+`Evaluator.score` — graded NDCG in particular — uses the external labels. A passage
+without a matching id keeps its embedded grade. `relevance.yaml` entries naming an
+unknown query id or passage id are reported as validation warnings.
 
 ---
 
