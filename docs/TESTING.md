@@ -18,8 +18,11 @@ unreachable and uses a throwaway collection that is dropped afterwards.
 
 ## Coverage
 
-427 offline tests, ~2.7 s, **~85% line coverage** (`make coverage`, fails under 80%), plus
-7 live integration tests (`make test-integration`).
+439 offline tests, **~85% line coverage** (84.78%, `make coverage`, fails under 80%),
+plus 7 live integration tests (`make test-integration`). `make docs-check` runs
+`scripts/check_docs.py` plus `tests/test_docs.py` (links, Makefile targets, env-var
+documentation, console scripts, generated dataset statistics) and is wired into CI
+(`.github/workflows/docs.yml`).
 
 Covered areas:
 
@@ -34,7 +37,8 @@ Covered areas:
 - `pipeline` — index and score wiring
 - `strategy` — defaults, CLI, run flow, benchmark retriever
 - `sweep`, `embeddings`, `vectorstore` naming
-- `evaluate` — metric math
+- `evaluate` — metric math, hand-computed NDCG/MAP reference cases and bounds
+- `test_docs` — internal links, Makefile targets, env-var sync, generated dataset stats
 - `bootstrap` — intervals and paired comparisons
 - `context_quality` — lexical context measures
 - `metadata` — chunk IDs, offsets, hashes

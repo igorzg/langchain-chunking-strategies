@@ -195,6 +195,8 @@ def test_strategy_result_and_run_dict_roundtrip(tmp_path):
     assert restored.run_id == run.run_id
     assert restored.dataset.sha256 == run.dataset.sha256
     assert restored.environment.packages == run.environment.packages
+    assert restored.environment.git_commit == run.environment.git_commit
+    assert restored.environment.git_dirty == run.environment.git_dirty
     assert restored.results[0].note == ""
     assert restored.results[0].metrics[5]["queries"] == 2
 

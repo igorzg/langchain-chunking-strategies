@@ -6,18 +6,31 @@ plus metadata (difficulty, category, expected answer, answer sources) — runs e
 question past a retriever, and reduces the results to the standard information-retrieval
 metric set.
 
-Metric definitions (passage-level, graded):
+Metric definitions (chunk ranking unit, passage-level ground truth):
 
 - **Hit@K** — share of queries with at least one relevant chunk in the top ``k``.
 - **Recall@K** — share of a query's graded passages found anywhere in the top ``k``.
-- **Precision@K** — share of the ``k`` chunks that contain a relevant passage (chunk-level).
+- **Precision@K** — share of the ``k`` chunks that introduce at least one new
+  relevant passage (chunk-level, duplicate overlapping chunks do not count twice).
 - **MRR@K** — mean of ``1 / rank`` of the first relevant chunk.
-- **NDCG@K** — graded: passages are assigned sequential positions in discovery
-  order, gained by grade and discounted by that position, normalised against the
-  ideal ranking of the query's passages by grade.
-- **MAP@K** — binary chunk-level mean average precision over the relevant chunks.
+- **NDCG@K** — graded chunk-level NDCG: at each chunk rank ``i`` the gain is the
+  maximum grade among gold passages first discovered in that chunk (``0`` when
+  none), discounted by ``log2(i + 1)``. The ideal DCG places every gold passage
+  in its own chunk, sorted by grade descending, truncated at ``k``. A chunk that
+  contains several passages contributes only its highest new grade, so NDCG is
+  always in ``[0, 1]``.
+- **MAP@K** — binary chunk-level average precision with the standard ``min(R, k)``
+  denominator, where ``R`` is the number of gold passages (the total relevant
+  items in the query's ground truth). A chunk is relevant when it introduces at
+  least one new gold passage; average precision sums ``precision@i`` over those
+  chunks and divides by ``min(R, k)``. Incomplete retrieval is therefore
+  penalised even when every retrieved chunk is relevant.
 - **Mean Rank** — average first-relevant rank; a miss contributes ``k + 1``.
 - **Retrieved tokens** — average token budget returned per query.
+
+Ranking unit is the **chunk** for Hit, Precision, MRR, NDCG and MAP; Recall and
+NDCG's ideal ranking use the **evidence passage** ground truth. NDCG and MAP are
+not mixed across units: both rank retrieved chunks.
 
 Relevance is still detected by literal containment (a chunk is relevant to a
 passage when it contains that passage, whitespace-normalised). A passage with
@@ -268,45 +281,50 @@ class Evaluator:
             top_norm = found_norm[:k]
             top_docs = found_docs[:k]
 
-            # Passage-level discovery with bounded, standard metrics.
-            # - A chunk is *relevant* (binary) when it contains any passage.
-            # - New passages are assigned sequential positions, so graded NDCG
-            #   never discounts two passages by the same rank (which would
-            #   inflate DCG above IDCG).
+            # Chunk-level ranking over passage-level ground truth.
+            # A chunk is credited only when it introduces at least one gold
+            # passage not found in an earlier-ranked chunk, so duplicate
+            # overlapping chunks cannot inflate precision, NDCG or MAP.
             seen: set[str] = set()
-            relevant_chunks = 0
+            credited_chunks = 0
             gain_sum = 0.0
             ap_prec_sum = 0.0
             first_rank: int | None = None
-            position = 0
 
             for i, norm in enumerate(top_norm, start=1):
-                chunk_relevant = any(target in norm for target in targets)
-                if chunk_relevant:
-                    relevant_chunks += 1
-                    if first_rank is None:
-                        first_rank = i
-                    # Binary chunk-level average precision.
-                    ap_prec_sum += relevant_chunks / i
-
+                new_grades: list[int] = []
                 for passage, target in zip(passages, targets):
                     if target in norm and target not in seen:
-                        seen.add(self.normalize(passage.text))
-                        position += 1
-                        if position <= k:
-                            gain_sum += passage.grade / math.log2(position + 1)
+                        seen.add(target)
+                        new_grades.append(passage.grade)
+
+                if not new_grades:
+                    continue
+                credited_chunks += 1
+                if first_rank is None:
+                    first_rank = i
+                # Chunk-level graded NDCG: the chunk contributes its highest
+                # newly discovered grade, discounted by the chunk rank.
+                gain_sum += max(new_grades) / math.log2(i + 1)
+                # Binary chunk-level AP at this credited chunk rank.
+                ap_prec_sum += credited_chunks / i
 
             hit = 1.0 if first_rank is not None else 0.0
             rr = 1.0 / first_rank if first_rank is not None else 0.0
             rank = first_rank if first_rank is not None else k + 1
-            precision = relevant_chunks / k if k else 0.0
+            precision = credited_chunks / k if k else 0.0
             recall = len(seen) / n if n else 0.0
 
+            # Ideal ranking: each gold passage in its own chunk, best grade first.
             grades_sorted = sorted((p.grade for p in passages), reverse=True)[:k]
             idcg = sum(g / math.log2(i + 1) for i, g in enumerate(grades_sorted, start=1))
             ndcg = (gain_sum / idcg) if idcg else 0.0
 
-            ap = (ap_prec_sum / relevant_chunks) if relevant_chunks else 0.0
+            # Standard AP@K denominator: total relevant items in the ground
+            # truth, capped at the retrieval depth min(R, k). Never the number
+            # of retrieved relevant chunks (which would reward missing evidence).
+            ap_denominator = min(n, k)
+            ap = (ap_prec_sum / ap_denominator) if ap_denominator else 0.0
             tokens = sum(self._counter.count(doc.page_content) for doc in top_docs)
 
             quality = self._context_quality.score(

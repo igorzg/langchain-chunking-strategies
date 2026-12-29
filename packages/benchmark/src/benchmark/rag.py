@@ -325,6 +325,8 @@ class RagBenchmarkRunner:
                 "python": environment.python,
                 "platform": environment.platform,
                 "packages": environment.packages,
+                "git_commit": environment.git_commit,
+                "git_dirty": environment.git_dirty,
             },
         }
 

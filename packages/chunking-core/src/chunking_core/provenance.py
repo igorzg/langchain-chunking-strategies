@@ -155,19 +155,50 @@ class EnvironmentInfo:
         python: The Python version.
         platform: ``platform.platform()`` string.
         packages: Tracked package versions at run time.
+        git_commit: Repository HEAD commit SHA when known, else empty.
+        git_dirty: Whether the working tree had uncommitted changes.
     """
 
     python: str
     platform: str
     packages: dict[str, str]
+    git_commit: str = ""
+    git_dirty: bool = False
+
+    @staticmethod
+    def _git_state() -> tuple[str, bool]:
+        """Return ``(HEAD SHA, dirty)`` without importing git tooling."""
+        import subprocess
+
+        try:
+            commit = subprocess.run(
+                ["git", "rev-parse", "HEAD"],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=5,
+            ).stdout.strip()
+            status = subprocess.run(
+                ["git", "status", "--porcelain"],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=5,
+            ).stdout.strip()
+            return commit, bool(status)
+        except Exception:
+            return "", False
 
     @classmethod
     def capture(cls) -> "EnvironmentInfo":
         """Snapshot the current environment."""
+        commit, dirty = cls._git_state()
         return cls(
             python=sys.version.split()[0],
             platform=platform.platform(),
             packages=_package_versions(),
+            git_commit=commit,
+            git_dirty=dirty,
         )
 
 
@@ -316,6 +347,8 @@ class ExperimentRun:
                 "python": self.environment.python,
                 "platform": self.environment.platform,
                 "packages": dict(self.environment.packages),
+                "git_commit": self.environment.git_commit,
+                "git_dirty": self.environment.git_dirty,
             },
             "config": self.config.to_dict(),
             "results": [result.to_dict() for result in self.results],
@@ -335,6 +368,8 @@ class ExperimentRun:
                 python=env["python"],
                 platform=env["platform"],
                 packages=env.get("packages", {}),
+                git_commit=env.get("git_commit", ""),
+                git_dirty=bool(env.get("git_dirty", False)),
             ),
             config=ExperimentConfig(**cfg),
             results=[StrategyResult.from_dict(r) for r in data.get("results", [])],

@@ -2,6 +2,8 @@
 
 ## Contents
 
+- [Purpose and features](#purpose-and-features)
+- [Architecture overview](#architecture-overview)
 - [Guide](#guide)
 - [Dataset Results](docs/RESULTS.md)
 - [Documentation](#documentation)
@@ -12,13 +14,64 @@
 - [RAG evaluation](#rag-evaluation)
 - [Other commands](#other-commands)
 - [Tests](#tests)
+- [Limitations](#limitations)
+- [Contributing](#contributing)
+
+## Purpose and features
+
+This repository implements and benchmarks eight chunking strategies on one shared,
+dataset-driven retrieval pipeline. You can use it to **benchmark your own chunking
+strategy**: subclass `ChunkingStrategy`, override `split()`, and compare it on the same
+datasets, metrics and saved runs.
+
+Implemented and tested (`make test-unit`, 439 offline tests):
+
+- Eight strategy packages + `chunking-core` + `benchmark` in a uv workspace.
+- YAML datasets under `datasets/<name>/` with manifest, documents, queries and optional
+  relevance/human labels; parsers for text/code, HTML/XML/JSON/YAML/TOML/INI/TeX/Org,
+  PDF, DOCX and CSV/TSV.
+- Chunk-level IR metrics (hit, recall, precision, MRR, NDCG, MAP, mean rank, retrieved
+  tokens), six lexical context-quality metrics and eight lexical answer diagnostics;
+  bootstrap confidence intervals and paired comparisons.
+- Qdrant + Ollama default pipeline with pluggable OpenAI/OpenAI-compatible/vLLM/LMStudio/
+  Gemini/Qwen/DeepSeek/Anthropic chat and embedding providers.
+- Tuning sweep, ablation studies, robustness/Pareto reports, repeated runs, checkpoints,
+  provenance records (`runs/<run_id>.json` + `.csv`) and documentation checks in CI.
+
+Experimentally validated: behaviour on the built-in `demo` / `mini` / `formats`
+datasets only (`docs/RESULTS.md`). Planned: human annotation of the demo dataset; no
+production RAG service or leaderboard is provided.
+
+## Architecture overview
+
+```
+datasets/<name>/ -> parsers -> Corpus -> ChunkingStrategy.split() -> metadata enrichment
+  -> embeddings/provider -> Qdrant (or in-memory for late chunking; parent expansion for 07)
+  -> retriever -> Evaluator (IR + context quality) -> report/provenance
+  -> optional RagEvaluator -> lexical judge or LLM judge
+```
+
+| Strategy | Package | Splitting / architecture | Default size |
+|---|---|---|---|
+| 01 Fixed character | `01-fixed-character` | fixed character windows + overlap | 1000 chars |
+| 02 Recursive (default) | `02-recursive` | recursive separator hierarchy | 800 chars |
+| 03 Structured | `03-structured` | markdown/html/python/json syntax boundaries | 800 chars |
+| 04 Token-based | `04-token-based` | token windows | 256 tokens |
+| 05 Structure-aware | `05-structure-aware` | header-aware markdown/html split | 800 chars |
+| 06 Semantic | `06-semantic` | embedding similarity breakpoints (langchain-experimental) | threshold 95 |
+| 07 Parent document | `07-parent-document` | child chunks indexed, parent chunks returned (retrieval architecture) | 400 child chars |
+| 08 Late chunking | `08-late-chunking` | token-level late pooling, in-memory index, all-MiniLM-L6-v2 | 400 chars |
+
+Detailed classes and seams: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Guide
 
 [![LangChain Chunking Strategies — A Practical Guide (PDF, 18 pages)](docs/assets/guide-cover.png)](LangChain-Chunking-Strategies-A-Practical-Guide.pdf)
 
-📄 **[LangChain Chunking Strategies — A Practical Guide (PDF, 18 pages)](LangChain-Chunking-Strategies-A-Practical-Guide.pdf)** —
-the source guide this repository implements.
+📄 **[LangChain Chunking Strategies — A Practical Guide (PDF, 18 pages, edition 2026-12-29)](LangChain-Chunking-Strategies-A-Practical-Guide.pdf)** —
+the source guide this repository implements. The PDF is a Gamma-generated companion and
+is **not** the source of truth for current numbers or code; cross-check it against this
+README and `docs/` (especially `docs/RESULTS.md`). See [`docs/PDF_GUIDE.md`](docs/PDF_GUIDE.md).
 
 Every chunking strategy from *LangChain Chunking Strategies: A Practical Guide*, as a
 separate package in a [uv](https://docs.astral.sh/uv/) workspace, plus an end-to-end
@@ -48,6 +101,7 @@ Two modes per example:
 - [`docs/CONSTRAINTS.md`](docs/CONSTRAINTS.md) — known limitations and constraints
 - [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — configuration, reliability, scaling
 - [`docs/FINDINGS.md`](docs/FINDINGS.md) — audit findings with evidence and status
+- [`docs/DATASET_STATS.md`](docs/DATASET_STATS.md) — generated dataset versions, counts, splits and annotations
 
 Every class and method carries a pydoc docstring (`uv run python -m pydoc chunking_core.strategy`).
 
@@ -80,6 +134,8 @@ Targets:
 | `make ablation` | controlled ablations: chunk size, overlap, rerank, parent, late vs standard, … |
 | `make sweep` | the chunk-size / overlap tuning sweep (dev split) |
 | `make datasets` | list and validate the datasets |
+| `make dataset-stats` | regenerate `docs/DATASET_STATS.md` from dataset files |
+| `make docs-check` | validate links, make targets, env vars, scripts and generated stats |
 | `make coverage` | unit tests with a coverage report (fails under 80%) |
 | `make chunk` | run all strategies in chunk-only mode. **No Docker needed.** |
 | `make late` | the late-chunking example only |
@@ -103,7 +159,8 @@ the root project, which has no dependencies of its own.
 Configuration is environment-only. `.env.example` lists every provider, model and
 embedding variable with its default and resolution order; `uv run` does not auto-load a
 `.env`, so pass it explicitly: `UV_ENV_FILE=.env uv run <command>` (or export the
-variables in your shell).
+variables in your shell). The full variable reference, defaults, provider table,
+collection management and failure recovery are in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
 ## Running an example
 
@@ -207,5 +264,33 @@ make coverage            # unit tests + coverage report, fails under 80%
 
 Offline tests need no services (fakes stand in); integration tests skip when Qdrant or
 Ollama is unreachable. See [`docs/TESTING.md`](docs/TESTING.md).
+
+## Limitations
+
+- Demo results are illustrative on a small synthetic corpus, not a benchmark claim;
+  grades are seeded and relevance is literal passage matching (`docs/METHODOLOGY.md`).
+- Format-specific strategies (03, 05) cannot ingest other document types; zero scores on
+  unsupported formats mean ingestion inapplicability, not failed retrieval.
+- Late chunking uses a different embedding model and an in-memory index; direct ranking
+  against Qdrant/nomic rows is not apples-to-apples.
+- Lexical RAG metrics are token-overlap diagnostics, not semantic evaluation; the LLM
+  judge is prompt-sensitive and has not been validated against human labels.
+- Qdrant server and client versions are linked (`langchain-qdrant` caps `qdrant-client`
+  below 1.16).
+- `datasets/demo/annotations/human_labels.yaml` is an empty template, not annotation data.
+
+Full list: [`docs/CONSTRAINTS.md`](docs/CONSTRAINTS.md) and
+[`docs/FINDINGS.md`](docs/FINDINGS.md).
+
+## Contributing
+
+1. `make setup` and `make test-unit` must pass before a PR; `make docs-check` validates
+   links, commands, env vars and generated dataset stats (also run in CI).
+2. Run `make dataset-stats` after changing any dataset; do not hand-edit
+   `docs/DATASET_STATS.md`.
+3. Update `docs/FINDINGS.md` statuses with test evidence when fixing an audit item, and
+   regenerate affected tables in `docs/RESULTS.md` from actual run artifacts.
+4. Add or update tests for new metrics and edge cases; keep the metric definitions in
+   `docs/METHODOLOGY.md` in sync with `chunking_core/evaluate.py`.
 
 MIT licensed. See [LICENSE](LICENSE).

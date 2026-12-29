@@ -1,6 +1,6 @@
 # Architecture
 
-The repository is a uv workspace of nine packages: `chunking-core` (the shared
+The repository is a uv workspace of ten packages: `chunking-core` (the shared
 library), `benchmark` (the experiment layer), and one package per chunking
 strategy (`01-fixed-character` … `08-late-chunking`).
 
@@ -50,6 +50,35 @@ packages/benchmark/src/benchmark/
   rag.py              RagBenchmarkRunner                (end-to-end RAG eval)
 ```
 
+## End-to-end pipeline
+
+```
+documents/ in a dataset
+  -> ParserRegistry.parse()            text / pdf (pypdf) / docx (zip+xml) / csv rows
+  -> Corpus.load(kinds)                LangChain Document(source, kind, parser)
+  -> ChunkingStrategy.split()          splitting algorithm (strategies 01-06, 08)
+  -> MetadataEnricher.enrich()         ids, offsets, hashes, strategy/config, hierarchy
+  -> EmbeddingProvider.embeddings()    provider (ollama default or OpenAI-compatible)
+  -> VectorStore.add() / benchmark_retriever()
+       - QdrantStore                  dense vectors; late chunking uses in-memory cosine
+       - ParentDocumentRetriever (07) child chunks -> parent expansion
+  -> Retriever.invoke(question)        top-k retrieval (+ optional LexicalReranker / BM25 RRF)
+  -> Evaluator.score_at()              chunk-level IR metrics + context quality
+  -> context assembly -> RagEvaluator.generate() (extractive or chat model)
+       -> DeterministicAnswerJudge or LLMJudgeEvaluator
+  -> report / provenance record        runs/<run_id>.json + .csv / RAG JSON + CSV
+```
+
+Three axes are deliberately distinct and must not be conflated in comparisons:
+
+- **Chunking algorithms** (01–06): change how a document is split into chunks.
+- **Retrieval architectures** (07 parent-document retrieval, reranking, BM25+RRF hybrid):
+  change what is retrieved or expanded after splitting; they are not merely splitters.
+- **Embedding architectures** (08 late chunking, embedding-model ablations): change how
+  vectors are computed over a document (token-span pooling, different model); late
+  chunking additionally uses a separate in-memory index and all-MiniLM-L6-v2, so it is
+  not directly comparable to the Ollama/nomic Qdrant rows without qualification.
+
 ## Seams
 
 Every strategy subclasses `ChunkingStrategy` and implements `split()`. The base
@@ -69,7 +98,8 @@ Other swap points: `EmbeddingProvider`, `VectorStore`, `AnswerGenerator`,
 
 - `EvaluationCase` — query, graded `RelevantPassage`s (with ids), kind,
   difficulty, category, split, expected answer, source document ids.
-- `RetrievalMetrics` — nine retrieval metrics plus five context-quality
+- `RetrievalMetrics` — eight retrieval metrics (`hit_rate`, `recall`, `precision`,
+  `mrr`, `ndcg`, `map`, `mean_rank`, `retrieved_tokens`) plus six context-quality
   metrics, per-query `details` used for bootstrap and breakdowns.
 - `OperationalMetrics` — chunks, token sizes, index seconds/throughput, query
   latency mean/p50/p95, peak RSS, storage points/bytes.
@@ -152,7 +182,7 @@ example is a subclass that only says how it chunks:
 | `EmbeddingProvider` / `OllamaEmbeddingProvider` | the embedding seam |
 | `VectorStore` / `QdrantStore` | the storage seam: `add`, `retriever`, `drop` |
 | `RetrievalPipeline` | wires a store to the evaluator |
-| `Evaluator` | loads cases and returns `RetrievalMetrics` (eight retrieval + five context metrics) |
+| `Evaluator` | loads cases and returns `RetrievalMetrics` (eight retrieval + six context metrics) |
 | `MetadataEnricher` | stamps stable IDs, offsets, content hash, token count and provenance onto chunks |
 | `ExperimentRun` / `RunRecorder` / `RunStore` | provenance record, writing and loading of benchmark runs |
 | `CompatibilityGuard` | refuses comparison of runs that measured different things |

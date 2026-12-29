@@ -4,6 +4,8 @@ No Ollama, Qdrant or network: the retriever is a stub and the token counter is
 deterministic, so every number is exact.
 """
 
+import math
+
 import pytest
 from langchain_core.documents import Document
 
@@ -93,14 +95,17 @@ def test_graded_ndcg_and_map_hand_computed():
 
     assert metrics.hit_rate == 1.0
     assert metrics.recall == 1.0  # both passages found
-    assert metrics.precision == pytest.approx(0.6)  # 3 relevant chunks / 5
+    # 2 credited chunks (rank 1 introduces beta, rank 3 introduces alpha);
+    # the rank-5 duplicate of beta earns no additional credit.
+    assert metrics.precision == pytest.approx(2 / 5)
     assert metrics.mrr == 1.0  # first relevant at rank 1
-    # dcg (passages in discovery order, positions 1,2):
-    #   2/log2(2) + 3/log2(3) = 2 + 1.8928 = 3.8928
+    # chunk-level graded NDCG: rank 1 beta (grade 2) + rank 3 alpha (grade 3)
+    #   2/log2(2) + 3/log2(4) = 2 + 1.5 = 3.5
     # idcg = 3/log2(2) + 2/log2(3) = 3 + 1.2619 = 4.2619
-    assert metrics.ndcg == pytest.approx(3.892789 / 4.2618595, abs=1e-5)
-    # binary chunk-level AP: (1/3) * (1/1 + 2/3 + 3/5)
-    assert metrics.map == pytest.approx((1.0 + 2.0 / 3.0 + 3.0 / 5.0) / 3.0, abs=1e-9)
+    assert metrics.ndcg == pytest.approx(3.5 / 4.2618595, abs=1e-5)
+    # binary chunk-level AP: credited chunks at ranks 1 and 3
+    # ((1/1) + (2/3)) / min(R=2, k=5) = 1.6667 / 2
+    assert metrics.map == pytest.approx((1.0 + 2.0 / 3.0) / 2.0, abs=1e-9)
     assert metrics.mean_rank == 1.0
     # tokens: 2 + 1 + 2 + 1 + 2 = 8
     assert metrics.retrieved_tokens == pytest.approx(8.0)
@@ -119,11 +124,12 @@ def test_precision_counts_chunks_not_passages():
     metrics = make_evaluator().score(retriever, cases, k=5)
 
     assert metrics.recall == 1.0  # both passages found
-    assert metrics.precision == pytest.approx(0.2)  # 1 relevant chunk / 5
-    assert metrics.map == 1.0  # single relevant chunk at rank 1
-    # dcg: both passages at sequential positions 1 and 2 -> 3/1 + 2/1.585 = 4.2619
-    # idcg: same -> ndcg = 1.0 (no double-discounting at one rank)
-    assert metrics.ndcg == pytest.approx(1.0, abs=1e-6)
+    assert metrics.precision == pytest.approx(0.2)  # 1 credited chunk / 5
+    # One chunk carries both passages; MAP divides by min(R=2, k=5)=2.
+    assert metrics.map == pytest.approx(0.5)
+    # Chunk-level NDCG uses the highest new grade in the chunk (3), while the
+    # ideal puts each gold passage in its own chunk: 3 + 2/log2(3) = 4.2619.
+    assert metrics.ndcg == pytest.approx(3.0 / 4.2618595, abs=1e-6)
 
 
 def test_miss_contributes_k_plus_one_to_mean_rank():
@@ -209,3 +215,109 @@ def test_grade_zero_excluded_from_recall_denominator():
     # beta (the only graded passage) was found -> recall 1.0, not 0.5
     assert metrics.hit_rate == 1.0
     assert metrics.recall == 1.0
+
+
+def _score_one(passages, docs, k=5):
+    case = EvaluationCase(query_id="q", question="q", passages=tuple(passages), kind="x")
+    return make_evaluator().score(FakeRetriever({"q": docs}), [case], k=k)
+
+
+def test_ndcg_perfect_ranking_is_one():
+    passages = [
+        RelevantPassage("alpha", grade=3),
+        RelevantPassage("beta", grade=2),
+        RelevantPassage("gamma", grade=1),
+    ]
+    docs = [
+        Document(page_content="alpha"),
+        Document(page_content="beta"),
+        Document(page_content="gamma"),
+    ]
+    metrics = _score_one(passages, docs)
+    assert metrics.ndcg == pytest.approx(1.0)
+    assert metrics.map == pytest.approx(1.0)
+    assert 0.0 <= metrics.ndcg <= 1.0
+
+
+def test_ndcg_reversed_ranking_below_one_hand_computed():
+    passages = [
+        RelevantPassage("alpha", grade=3),
+        RelevantPassage("beta", grade=2),
+        RelevantPassage("gamma", grade=1),
+    ]
+    docs = [
+        Document(page_content="gamma"),
+        Document(page_content="beta"),
+        Document(page_content="alpha"),
+    ]
+    metrics = _score_one(passages, docs)
+    idcg = 3 / 1 + 2 / math.log2(3) + 1 / 2
+    dcg = 1 / 1 + 2 / math.log2(3) + 3 / 2
+    assert metrics.ndcg == pytest.approx(dcg / idcg)
+    assert 0.0 < metrics.ndcg < 1.0
+
+
+def test_ndcg_one_relevant_result_at_rank_two():
+    passages = [RelevantPassage("alpha", grade=3)]
+    docs = [Document(page_content="noise"), Document(page_content="alpha")]
+    metrics = _score_one(passages, docs)
+    assert metrics.ndcg == pytest.approx(1 / math.log2(3))
+    # AP denominator is R=1; the relevant chunk at rank 2 gives precision 1/2.
+    assert metrics.map == pytest.approx(0.5)
+
+
+def test_ndcg_duplicate_evidence_is_not_double_counted():
+    passages = [RelevantPassage("alpha", grade=3)]
+    docs = [
+        Document(page_content="alpha first copy"),
+        Document(page_content="alpha second copy"),
+        Document(page_content="alpha third copy"),
+    ]
+    metrics = _score_one(passages, docs)
+    assert metrics.ndcg == pytest.approx(1.0)
+    assert metrics.map == pytest.approx(1.0)
+    assert metrics.precision == pytest.approx(1 / 5)
+
+
+def test_ndcg_and_map_bound_for_random_orderings():
+    import itertools
+
+    passages = [
+        RelevantPassage("a", grade=3),
+        RelevantPassage("b", grade=2),
+        RelevantPassage("c", grade=1),
+    ]
+    for order in itertools.permutations(["a", "b", "c"]):
+        docs = [Document(page_content=text) for text in order]
+        metrics = _score_one(passages, docs, k=5)
+        assert 0.0 <= metrics.ndcg <= 1.0
+        assert 0.0 <= metrics.map <= 1.0
+
+
+def test_no_relevant_results_gives_zero_metrics():
+    passages = [RelevantPassage("alpha", grade=3)]
+    docs = [Document(page_content="unrelated"), Document(page_content="also unrelated")]
+    metrics = _score_one(passages, docs)
+    assert metrics.hit_rate == 0.0
+    assert metrics.ndcg == 0.0
+    assert metrics.map == 0.0
+    assert metrics.precision == 0.0
+
+
+def test_fewer_than_k_retrieved_is_valid_and_bounded():
+    passages = [RelevantPassage("alpha", grade=3), RelevantPassage("beta", grade=2)]
+    docs = [Document(page_content="alpha"), Document(page_content="noise")]
+    metrics = _score_one(passages, docs, k=5)
+    # only alpha (grade 3) found; ideal includes beta (grade 2) as well
+    assert metrics.ndcg == pytest.approx(3.0 / (3.0 + 2.0 / math.log2(3)))
+    assert metrics.map == pytest.approx(0.5)  # one credited chunk / min(R=2, k=5)
+    assert metrics.precision == pytest.approx(1 / 5)
+
+
+def test_incomplete_retrieval_does_not_get_perfect_map():
+    passages = [RelevantPassage("alpha", grade=3), RelevantPassage("beta", grade=2)]
+    docs = [Document(page_content="alpha only")]
+    metrics = _score_one(passages, docs, k=5)
+    assert metrics.recall == pytest.approx(0.5)
+    assert metrics.map == pytest.approx(0.5)
+    assert 0.0 <= metrics.map <= 1.0

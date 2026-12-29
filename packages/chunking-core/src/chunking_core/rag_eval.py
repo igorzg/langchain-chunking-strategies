@@ -23,8 +23,11 @@ Metrics (all in ``[0, 1]``):
   (lexical grounding proxy).
 - **groundedness** — share of answer *sentences* whose tokens are all in the
   retrieved context (stricter than faithfulness).
-- **hallucination_rate** — ``1 - faithfulness``; the share of answer tokens not
-  supported by the retrieved context. Reported for clarity, it is the complement.
+- **hallucination_rate** / **unsupported_token_ratio** — ``1 - faithfulness``;
+  the share of answer tokens not present in the retrieved context. Despite the
+  historical field name, this is a lexical diagnostic, not a semantic
+  hallucination detector. ``unsupported_token_ratio`` is the preferred name for
+  new code; both read the same value.
 - **citation_accuracy** — share of cited chunks that actually contain a gold
   evidence passage (0 when the answer cites nothing).
 - **retrieval_to_answer_consistency** — share of answer tokens drawn from the
@@ -98,6 +101,11 @@ class AnswerMetrics:
     citation_accuracy: float
     retrieval_to_answer_consistency: float
 
+    @property
+    def unsupported_token_ratio(self) -> float:
+        """Lexical share of answer tokens missing from the retrieved context."""
+        return self.hallucination_rate
+
     def to_dict(self) -> dict[str, float]:
         """Return the metrics as a plain dict."""
         return {
@@ -144,6 +152,11 @@ class RagReport:
     retrieval_to_answer_consistency: float
     queries: int
     details: list[dict[str, Any]] = field(default_factory=list)
+
+    @property
+    def unsupported_token_ratio(self) -> float:
+        """Lexical share of answer tokens missing from the retrieved context."""
+        return self.hallucination_rate
 
     def to_dict(self) -> dict[str, Any]:
         """Return the report (without per-query details) as a plain dict."""

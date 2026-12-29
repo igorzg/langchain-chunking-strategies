@@ -71,6 +71,7 @@ def test_answer_metrics_on_hallucinated_answer():
     # supported by context: are, days -> 2
     assert metrics.faithfulness == pytest.approx(2 / 7)
     assert metrics.hallucination_rate == pytest.approx(5 / 7)
+    assert metrics.unsupported_token_ratio == pytest.approx(5 / 7)
     # gold tokens: due, fourteen, days, after, issuance -> only "days" present
     assert metrics.retrieval_to_answer_consistency == pytest.approx(1 / 7)
     assert metrics.groundedness == pytest.approx(0.0)

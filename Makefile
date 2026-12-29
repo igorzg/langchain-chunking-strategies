@@ -6,6 +6,7 @@
 
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
+.SHELLFLAGS := -o pipefail -c
 
 UV     := uv
 QDRANT := http://localhost:6333
@@ -27,7 +28,9 @@ LATE := strategy-08-late-chunking
 
 ALL := $(STRATEGIES) $(LATE)
 
-.PHONY: help deps up test chunk sweep late down clean compare report ablation coverage datasets
+.PHONY: help deps setup up test chunk sweep benchmark compare rag-eval rag-eval-llm \
+        report ablation validate throughput coverage test-unit test-integration datasets \
+        late down clean docs-check dataset-stats
 
 help:
 	@echo "LangChain chunking strategies"
@@ -48,6 +51,8 @@ help:
 	@echo "  make test-unit run the offline unit tests"
 	@echo "  make test-integration run the live Qdrant/Ollama integration tests"
 	@echo "  make datasets  list and validate benchmark datasets"
+	@echo "  make dataset-stats  print generated dataset statistics (docs/DATASET_STATS.md)"
+	@echo "  make docs-check  validate internal links, commands, env vars and generated stats"
 	@echo "  make late      run the late-chunking example only"
 	@echo "  make down      stop the services, keep their data"
 	@echo "  make clean     stop the services and wipe their volumes"
@@ -70,6 +75,9 @@ up: deps
 		echo "fetching $(MODEL)..."; \
 		docker compose --profile setup run --rm ollama-pull; \
 	fi
+
+setup: up
+	@echo "setup complete: dependencies installed, services up, $(MODEL) available"
 
 # The one command: everything above, then every strategy, then a summary table.
 test: up
@@ -135,6 +143,15 @@ test-integration:
 # List and validate the benchmark datasets (demo + datasets/*).
 datasets:
 	@$(UV) run chunking-datasets --validate
+
+# Regenerate docs/DATASET_STATS.md from the datasets themselves.
+dataset-stats:
+	@$(UV) run python scripts/dataset_stats.py --write docs/DATASET_STATS.md
+
+# Validate documentation: internal links, Makefile targets, env vars, generated stats.
+docs-check:
+	@$(UV) run python scripts/check_docs.py
+	@$(UV) run pytest -q tests/test_evaluate.py tests/test_docs.py
 
 # Unit tests with a coverage report; fails under 80%.
 coverage:
