@@ -1,0 +1,163 @@
+"""Command line configuration shared by every strategy example.
+
+This module holds the two pieces every example needs to talk to the shell:
+``SettingsParser``, which builds the shared argument surface, and
+``Settings``, the immutable-ish result object strategies read their
+options from.
+
+Typical use inside a strategy::
+
+    parser = SettingsParser(prog="strategy-02-recursive", description="...")
+    settings = parser.parse(argv)
+"""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass, field
+from typing import Any
+
+MODES: tuple[str, ...] = ("chunk", "index", "retrieve", "all")
+"""The ``--mode`` choices every example accepts.
+
+``chunk`` splits and reports only. The other three additionally embed and
+index into Qdrant, and therefore need the compose services running.
+"""
+
+# Namespace keys owned by SettingsParser. Anything a strategy adds to the parser
+# lands in Settings.extras instead.
+_SHARED_KEYS = frozenset(
+    {"mode", "chunk_size", "overlap", "kinds", "corpus", "collection", "k", "show", "no_reset"}
+)
+
+
+@dataclass
+class Settings:
+    """Parsed options for a single strategy run.
+
+    Attributes:
+        mode: Which stage to run. One of ``MODES``.
+        chunk_size: Target maximum chunk size, in characters for the
+            character-based strategies and in tokens for the token-based one.
+            ``None`` when the strategy does not take a size.
+        overlap: Amount of text repeated between neighbouring chunks. ``None``
+            when the strategy does not take an overlap.
+        kinds: Corpus document kinds to use, or ``None`` for all of them.
+        corpus_dir: Explicit corpus directory, overriding discovery.
+        collection: Qdrant collection name, overriding the derived default.
+        k: How many chunks to retrieve per query.
+        show: How many chunks to print in the report.
+        reset: Whether to recreate the collection instead of reusing it.
+        extras: Strategy-specific options added through
+            ``SettingsParser.add_argument``, keyed by their argparse
+            destination name.
+    """
+
+    mode: str = "chunk"
+    chunk_size: int | None = None
+    overlap: int | None = None
+    kinds: list[str] | None = None
+    corpus_dir: str | None = None
+    collection: str | None = None
+    k: int = 5
+    show: int = 3
+    reset: bool = True
+    extras: dict[str, Any] = field(default_factory=dict)
+
+
+class SettingsParser:
+    """Builds the shared command line surface and parses it into Settings.
+
+    The parser owns every option common to all examples. Strategies that need
+    options of their own call ``add_argument``, and those values come back
+    in ``Settings.extras`` rather than as named fields.
+
+    Args:
+        prog: Program name shown in usage and help.
+        description: One-line description shown under the usage line.
+        chunk_size: Default for ``--chunk-size``. When ``None`` the option is
+            not registered at all, which is how size-less strategies such as
+            the semantic chunker opt out.
+        overlap: Default for ``--overlap``. When ``None`` the option is not
+            registered.
+        kinds: Default for ``--kinds``, normally the strategy's
+            ``default_kinds``.
+    """
+
+    def __init__(
+        self,
+        *,
+        prog: str,
+        description: str,
+        chunk_size: int | None = None,
+        overlap: int | None = None,
+        kinds: list[str] | None = None,
+    ) -> None:
+        self._parser = argparse.ArgumentParser(
+            prog=prog,
+            description=description,
+            formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        )
+        self._parser.add_argument(
+            "--mode",
+            choices=MODES,
+            default="chunk",
+            help="chunk: split and report only. index/retrieve/all: also need Qdrant and Ollama.",
+        )
+        if chunk_size is not None:
+            self._parser.add_argument(
+                "--chunk-size", type=int, default=chunk_size, help="target maximum chunk size"
+            )
+        if overlap is not None:
+            self._parser.add_argument(
+                "--overlap", type=int, default=overlap, help="text repeated between chunks"
+            )
+        self._parser.add_argument(
+            "--kinds", nargs="*", default=kinds, help="corpus kinds to use"
+        )
+        self._parser.add_argument("--corpus", default=None, help="override the corpus directory")
+        self._parser.add_argument("--collection", default=None, help="Qdrant collection name")
+        self._parser.add_argument("--k", type=int, default=5, help="chunks retrieved per query")
+        self._parser.add_argument("--show", type=int, default=3, help="how many chunks to print")
+        self._parser.add_argument(
+            "--no-reset", action="store_true", help="reuse an existing collection"
+        )
+
+    @property
+    def parser(self) -> argparse.ArgumentParser:
+        """The underlying argparse parser, for callers that need it directly."""
+        return self._parser
+
+    def add_argument(self, *args: Any, **kwargs: Any) -> None:
+        """Register a strategy-specific option.
+
+        Accepts the same arguments as
+        ``argparse.ArgumentParser.add_argument``. Parsed values surface in
+        ``Settings.extras`` under their destination name.
+        """
+        self._parser.add_argument(*args, **kwargs)
+
+    def parse(self, argv: list[str] | None = None) -> Settings:
+        """Parse the command line into a ``Settings``.
+
+        Args:
+            argv: Arguments to parse. ``None`` means ``sys.argv[1:]``.
+
+        Returns:
+            The parsed settings. Shared options become named fields; anything
+            else the parser was given lands in ``Settings.extras``.
+        """
+        namespace = vars(self._parser.parse_args(argv))
+        extras = {key: value for key, value in namespace.items() if key not in _SHARED_KEYS}
+        return Settings(
+            mode=namespace["mode"],
+            chunk_size=namespace.get("chunk_size"),
+            overlap=namespace.get("overlap"),
+            kinds=namespace.get("kinds"),
+            corpus_dir=namespace.get("corpus"),
+            collection=namespace.get("collection"),
+            k=namespace["k"],
+            show=namespace["show"],
+            reset=not namespace["no_reset"],
+            extras=extras,
+        )

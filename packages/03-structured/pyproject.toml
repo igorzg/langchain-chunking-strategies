@@ -1,0 +1,22 @@
+[project]
+name = "strategy-03-structured"
+version = "0.1.0"
+description = "Recursive splitting matched to Markdown, Python, HTML and JSON"
+requires-python = ">=3.11"
+dependencies = [
+    "chunking-core",
+    "langchain-text-splitters>=1.2.0",
+]
+
+[project.scripts]
+strategy-03-structured = "strategy_03_structured.strategy:StructuredStrategy.main"
+
+[tool.uv.sources]
+chunking-core = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.8,<1.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "strategy_03_structured"

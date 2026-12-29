@@ -1,0 +1,25 @@
+The customer called about an invoice that was charged twice in March. She said
+the duplicate charge appeared on the same day as the original, for the same
+amount, and that her bank statement showed only one debit. I asked her to send
+the statement page and she agreed to email it over.
+
+Switching topics entirely, our ingestion worker started dropping events around
+14:20 UTC yesterday. The error log shows a timeout connecting to the metadata
+store. Restarting the worker cleared it, but the same timeout appeared twice
+more this morning.
+
+A different user wants the ability to export dashboards as PDF reports. He said
+his compliance team requires a signed monthly export and that he currently
+screenshots everything, which does not scale for twelve clients.
+
+Someone asked whether API keys can be scoped to read-only access. Right now
+every key can write. The answer is no, and the product team has it on the
+roadmap for next quarter.
+
+A security researcher reported that webhook signatures were compared with a
+simple equality check instead of a constant-time comparison. We shipped a fix
+the same day and credited him in the release notes.
+
+The last message in the thread is about pricing. A prospect wants an annual
+discount and asked whether prepaying twelve months saves anything. It does not,
+at least not today.

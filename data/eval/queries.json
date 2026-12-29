@@ -1,0 +1,212 @@
+[
+  {
+    "question": "When are invoices due?",
+    "passage": "due fourteen days after issuance",
+    "kind": "markdown"
+  },
+  {
+    "question": "What interest accrues on late invoices?",
+    "passage": "accrue interest at 1.5 percent per month",
+    "kind": "markdown"
+  },
+  {
+    "question": "What happens after three failed payments?",
+    "passage": "the account is suspended until the card details are updated",
+    "kind": "markdown"
+  },
+  {
+    "question": "How long do refunds take to arrive?",
+    "passage": "issued to the original payment method within five business days",
+    "kind": "markdown"
+  },
+  {
+    "question": "When is a refund escalated to finance?",
+    "passage": "escalated to the finance team for manual review",
+    "kind": "markdown"
+  },
+  {
+    "question": "What is the API rate limit on the Growth plan?",
+    "passage": "allows 600 requests per minute per API key",
+    "kind": "markdown"
+  },
+  {
+    "question": "What status code is returned when a client bursts?",
+    "passage": "throttled with an HTTP 429 response",
+    "kind": "markdown"
+  },
+  {
+    "question": "How long does a temporary ban last?",
+    "passage": "receive a temporary ban lasting fifteen minutes",
+    "kind": "markdown"
+  },
+  {
+    "question": "How many times are webhook deliveries retried?",
+    "passage": "retried up to eight times over twenty four hours",
+    "kind": "markdown"
+  },
+  {
+    "question": "How long can a dead webhook delivery be replayed?",
+    "passage": "can be replayed from the dashboard for seventy two hours",
+    "kind": "markdown"
+  },
+  {
+    "question": "Which header carries the webhook signature?",
+    "passage": "X-Acme-Signature header",
+    "kind": "markdown"
+  },
+  {
+    "question": "Which signing algorithm protects webhook payloads?",
+    "passage": "signed with an HMAC-SHA256 signature",
+    "kind": "markdown"
+  },
+  {
+    "question": "How many days until an invoice is due in code?",
+    "passage": "INVOICE_DUE_DAYS = 14",
+    "kind": "python"
+  },
+  {
+    "question": "What is the late interest rate constant?",
+    "passage": "LATE_INTEREST_RATE = 0.015",
+    "kind": "python"
+  },
+  {
+    "question": "Which class encodes the refund rules?",
+    "passage": "Encodes the rules that govern refund requests",
+    "kind": "python"
+  },
+  {
+    "question": "What is the manual review threshold in days?",
+    "passage": "MANUAL_REVIEW_DAYS = 60",
+    "kind": "python"
+  },
+  {
+    "question": "What is the minimum refundable amount?",
+    "passage": "MINIMUM_OVERAGE_CENTS = 1000",
+    "kind": "python"
+  },
+  {
+    "question": "What does the Invoice dataclass represent?",
+    "passage": "A single monthly invoice for one account",
+    "kind": "python"
+  },
+  {
+    "question": "How is the status page refreshed?",
+    "passage": "refreshed automatically every sixty seconds",
+    "kind": "html"
+  },
+  {
+    "question": "What is the median ingestion latency?",
+    "passage": "Median end-to-end latency is 340 milliseconds",
+    "kind": "html"
+  },
+  {
+    "question": "Which component is degraded?",
+    "passage": "The query API is degraded",
+    "kind": "html"
+  },
+  {
+    "question": "What is the ingestion drop rate?",
+    "passage": "Drop rate: 0.02 percent",
+    "kind": "html"
+  },
+  {
+    "question": "Who is investigating the p99 latency?",
+    "passage": "Engineers are investigating elevated p99 latency",
+    "kind": "html"
+  },
+  {
+    "question": "Which currency is billing in?",
+    "passage": "\"currency\": \"EUR\"",
+    "kind": "json"
+  },
+  {
+    "question": "How many nodes does eu-west-1a have?",
+    "passage": "\"name\": \"eu-west-1a\", \"nodes\": 12",
+    "kind": "json"
+  },
+  {
+    "question": "What tier is eu-west-1b?",
+    "passage": "\"name\": \"eu-west-1b\", \"nodes\": 8, \"tier\": \"standard\"",
+    "kind": "json"
+  },
+  {
+    "question": "How many clusters are in us-east-1?",
+    "passage": "us-east-1c",
+    "kind": "json"
+  },
+  {
+    "question": "What is the Growth plan monthly price in cents?",
+    "passage": "\"name\": \"Growth\", \"monthly_cents\": 19900",
+    "kind": "json"
+  },
+  {
+    "question": "What was the duplicate charge issue about?",
+    "passage": "an invoice that was charged twice in March",
+    "kind": "prose"
+  },
+  {
+    "question": "What did the bank statement show?",
+    "passage": "her bank statement showed only one debit",
+    "kind": "prose"
+  },
+  {
+    "question": "What caused the ingestion worker to drop events?",
+    "passage": "a timeout connecting to the metadata store",
+    "kind": "prose"
+  },
+  {
+    "question": "What does the compliance team require?",
+    "passage": "requires a signed monthly export",
+    "kind": "prose"
+  },
+  {
+    "question": "Can API keys be scoped to read-only access?",
+    "passage": "whether API keys can be scoped to read-only access",
+    "kind": "prose"
+  },
+  {
+    "question": "What did the security researcher find?",
+    "passage": "compared with a simple equality check instead of a constant-time comparison",
+    "kind": "prose"
+  },
+  {
+    "question": "Does prepaying twelve months save money?",
+    "passage": "asked whether prepaying twelve months saves anything",
+    "kind": "prose"
+  },
+  {
+    "question": "How long is the initial term of the agreement?",
+    "passage": "continues for twelve months",
+    "kind": "longform"
+  },
+  {
+    "question": "How much notice is needed to stop renewal?",
+    "passage": "gives sixty days written notice",
+    "kind": "longform"
+  },
+  {
+    "question": "How long does the confidentiality obligation survive?",
+    "passage": "survives termination for three years",
+    "kind": "longform"
+  },
+  {
+    "question": "What is the liability cap based on?",
+    "passage": "shall exceed the fees paid in the twelve months preceding the claim",
+    "kind": "longform"
+  },
+  {
+    "question": "How long is the cure period for a breach?",
+    "passage": "fails to cure within thirty days of written notice",
+    "kind": "longform"
+  },
+  {
+    "question": "Within how long must Customer Data be deleted?",
+    "passage": "delete all Customer Data within ninety days",
+    "kind": "longform"
+  },
+  {
+    "question": "When is email notice valid?",
+    "passage": "Email notice is valid only if sent to the designated contact",
+    "kind": "longform"
+  }
+]

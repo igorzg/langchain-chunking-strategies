@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Acme Metrics — Platform Status</title>
+  </head>
+  <body>
+    <header>
+      <h1>Platform Status</h1>
+      <p>This page is refreshed automatically every sixty seconds.</p>
+    </header>
+    <main>
+      <section>
+        <h2>Ingestion</h2>
+        <p>The ingestion pipeline is healthy. Median end-to-end latency is 340 milliseconds.</p>
+        <ul>
+          <li>Queue depth: nominal</li>
+          <li>Drop rate: 0.02 percent</li>
+        </ul>
+      </section>
+      <section>
+        <h2>Query API</h2>
+        <p>The query API is degraded. Some dashboard requests time out after thirty seconds.</p>
+        <div class="notice">Engineers are investigating elevated p99 latency in this region.</div>
+      </section>
+      <section>
+        <h2>Webhooks</h2>
+        <p>Webhook delivery is operating normally across all regions.</p>
+      </section>
+    </main>
+    <footer>
+      <p>Subscribe to the status feed to receive incident notifications.</p>
+    </footer>
+  </body>
+</html>

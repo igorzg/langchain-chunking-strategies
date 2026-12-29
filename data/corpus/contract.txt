@@ -1,0 +1,38 @@
+SERVICES AGREEMENT
+
+This Agreement is entered into between Acme Metrics GmbH, the Company, and the
+Customer identified in the order form.
+
+1. Services. The Company shall provide the analytics platform described in the
+order form. The Services include data ingestion, query processing, and the
+dashboard interface. The Company may modify the Services provided that the
+modification does not materially reduce functionality.
+
+2. Fees. Fees are payable monthly in arrears. The Company shall issue an invoice
+on the first day of each month. The Customer shall pay each invoice within
+fourteen days of the invoice date. Amounts not paid when due accrue interest at
+the rate stated in the handbook.
+
+3. Term. This Agreement begins on the Effective Date and continues for twelve
+months. It renews automatically for successive twelve-month periods unless
+either party gives sixty days written notice before the end of the then-current
+period.
+
+4. Confidentiality. Each party shall protect the other party's Confidential
+Information with at least the same degree of care it applies to its own. This
+obligation survives termination for three years.
+
+5. Liability. Neither party's aggregate liability shall exceed the fees paid in
+the twelve months preceding the claim. Nothing in this Agreement limits
+liability for fraud or wilful misconduct.
+
+6. Termination for Cause. Either party may terminate this Agreement if the other
+party materially breaches and fails to cure within thirty days of written
+notice. The Customer may also terminate for convenience with sixty days notice.
+
+7. Data. The Company shall process personal data only on documented instructions
+from the Customer. Upon termination the Company shall delete all Customer Data
+within ninety days, except where retention is required by law.
+
+8. Notices. Notices must be in writing and delivered to the addresses in the
+order form. Email notice is valid only if sent to the designated contact.

@@ -1,0 +1,25 @@
+[project]
+name = "strategy-05-structure-aware"
+version = "0.1.0"
+description = "Structure-aware splitting: headings become chunk metadata"
+requires-python = ">=3.11"
+dependencies = [
+    "chunking-core",
+    "langchain-text-splitters>=1.2.0",
+    # HTMLHeaderTextSplitter parses with BeautifulSoup, which is not a
+    # declared dependency of langchain-text-splitters.
+    "beautifulsoup4>=4.12",
+]
+
+[project.scripts]
+strategy-05-structure-aware = "strategy_05_structure_aware.strategy:StructureAwareStrategy.main"
+
+[tool.uv.sources]
+chunking-core = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.8,<1.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "strategy_05_structure_aware"

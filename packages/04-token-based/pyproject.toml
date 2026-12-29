@@ -1,0 +1,23 @@
+[project]
+name = "strategy-04-token-based"
+version = "0.1.0"
+description = "Token-based splitting with a matched tiktoken encoder"
+requires-python = ">=3.11"
+dependencies = [
+    "chunking-core",
+    "langchain-text-splitters>=1.2.0",
+    "tiktoken>=0.14.0",
+]
+
+[project.scripts]
+strategy-04-token = "strategy_04_token_based.strategy:TokenBasedStrategy.main"
+
+[tool.uv.sources]
+chunking-core = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.8,<1.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "strategy_04_token_based"

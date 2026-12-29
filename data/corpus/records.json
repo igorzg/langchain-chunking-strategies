@@ -1,0 +1,30 @@
+{
+  "organization": {
+    "name": "Acme Metrics",
+    "regions": [
+      {
+        "code": "eu-west-1",
+        "clusters": [
+          { "name": "eu-west-1a", "nodes": 12, "tier": "standard" },
+          { "name": "eu-west-1b", "nodes": 8, "tier": "standard" }
+        ]
+      },
+      {
+        "code": "us-east-1",
+        "clusters": [
+          { "name": "us-east-1a", "nodes": 24, "tier": "high-memory" },
+          { "name": "us-east-1b", "nodes": 24, "tier": "high-memory" },
+          { "name": "us-east-1c", "nodes": 16, "tier": "standard" }
+        ]
+      }
+    ],
+    "billing": {
+      "currency": "EUR",
+      "plans": [
+        { "name": "Starter", "monthly_cents": 2900 },
+        { "name": "Growth", "monthly_cents": 19900 },
+        { "name": "Enterprise", "monthly_cents": null }
+      ]
+    }
+  }
+}

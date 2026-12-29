@@ -1,0 +1,226 @@
+"""Base class for the chunking strategy examples.
+
+``ChunkingStrategy`` is a template method: it owns the whole run — load
+the corpus, split, report, index, retrieve, score — and calls back into the
+subclass at the one point that differs between strategies, ``split``.
+
+Writing a new example means subclassing and overriding ``split()``::
+
+    class MyStrategy(ChunkingStrategy):
+        name = "strategy-09-mine"
+        title = "09 Mine"
+        description = "What this strategy does."
+        default_chunk_size = 800
+        default_overlap = 120
+
+        def split(self, documents):
+            return MySplitter(chunk_size=self.settings.chunk_size).split_documents(documents)
+
+The console script then points at ``MyStrategy.main``.
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from typing import ClassVar
+
+from langchain_core.documents import Document
+
+from .config import Settings, SettingsParser
+from .corpus import Corpus
+from .embeddings import OllamaEmbeddingProvider
+from .evaluate import Evaluator
+from .pipeline import RetrievalPipeline
+from .report import ChunkReporter
+from .vectorstore import QdrantStore
+
+
+class ChunkingStrategy(ABC):
+    """Template for a chunking strategy example.
+
+    Subclasses declare their command line defaults and implement ``split``.
+    The base class owns corpus loading, reporting, indexing and scoring, so an
+    example only has to say how it chunks.
+
+    Two hooks cover strategies that do not fit the default shape:
+
+    ``configure``
+        Add strategy-specific command line options. Their values arrive in
+        ``Settings.extras``.
+    ``run``
+        Replace the whole flow. Used by the parent-document example, which
+        indexes through a retriever rather than a plain store, and by the late
+        chunking example, which needs no vector store at all.
+
+    Class attributes:
+        name: Command line program name, also used as the Qdrant collection
+            suffix. Must be unique across examples.
+        title: Heading printed above the chunk report.
+        description: One-line description shown in ``--help``.
+        default_chunk_size: Default for ``--chunk-size``, or ``None`` to omit
+            the option entirely.
+        default_overlap: Default for ``--overlap``, or ``None`` to omit it.
+        default_kinds: Corpus kinds this strategy cares about. Empty means all.
+        SEPARATORS: Separator priority for recursive splitting.
+    """
+
+    #: command line program name, also used as the Qdrant collection suffix
+    name: ClassVar[str]
+    #: heading printed above the chunk report
+    title: ClassVar[str]
+    #: one-line description shown in --help
+    description: ClassVar[str]
+
+    #: default for --chunk-size; None omits the option
+    default_chunk_size: ClassVar[int | None] = None
+    #: default for --overlap; None omits the option
+    default_overlap: ClassVar[int | None] = None
+    #: corpus kinds this strategy uses; empty means all
+    default_kinds: ClassVar[tuple[str, ...]] = ()
+
+    #: separator priority for recursive splitting: paragraph, line, sentence, word, character
+    SEPARATORS: ClassVar[list[str]] = ["\n\n", "\n", ". ", " ", ""]
+
+    def __init__(self, settings: Settings | None = None) -> None:
+        """Initialise the collaborators a run needs.
+
+        Args:
+            settings: Options to use. When omitted, defaults are installed so
+                the object is usable for programmatic runs; ``run_from_cli``
+                replaces them with parsed values.
+        """
+        self.settings = settings or Settings()
+        self.corpus = Corpus(self.settings.corpus_dir)
+        self.reporter = ChunkReporter()
+        self.evaluator = Evaluator()
+
+    # ---- command line ----
+
+    def build_parser(self) -> SettingsParser:
+        """Build the command line parser for this strategy.
+
+        Returns:
+            A parser pre-populated with the shared options and whatever
+            ``configure`` adds.
+        """
+        parser = SettingsParser(
+            prog=self.name,
+            description=self.description,
+            chunk_size=self.default_chunk_size,
+            overlap=self.default_overlap,
+            kinds=list(self.default_kinds) or None,
+        )
+        self.configure(parser)
+        return parser
+
+    def configure(self, parser: SettingsParser) -> None:
+        """Add strategy-specific command line options.
+
+        Override this when a strategy needs options beyond the shared set. The
+        parsed values are available in ``Settings.extras``.
+
+        Args:
+            parser: The parser to add options to.
+        """
+
+    @classmethod
+    def main(cls) -> None:
+        """Console script entry point.
+
+        Constructs the strategy and runs it against ``sys.argv``.
+        """
+        cls().run_from_cli()
+
+    def run_from_cli(self, argv: list[str] | None = None) -> None:
+        """Parse the command line and run.
+
+        Args:
+            argv: Arguments to parse. ``None`` means ``sys.argv[1:]``.
+        """
+        self.settings = self.build_parser().parse(argv)
+        self.corpus = Corpus(self.settings.corpus_dir)
+        self.run()
+
+    # ---- pipeline ----
+
+    @abstractmethod
+    def split(self, documents: list[Document]) -> list[Document]:
+        """Split documents into chunks using this strategy's technique.
+
+        This is the one method a subclass must implement.
+
+        Args:
+            documents: Corpus documents to split, already filtered by kind.
+
+        Returns:
+            The resulting chunks, in the order they should be reported.
+        """
+
+    def chunk(self) -> list[Document]:
+        """Load the corpus and split it.
+
+        Returns:
+            Chunks produced by ``split`` from the selected documents.
+        """
+        return self.split(self.corpus.load(kinds=self.settings.kinds))
+
+    def describe(self, chunks: list[Document]) -> None:
+        """Print strategy-specific detail after the chunk report.
+
+        Override to surface anything the report does not show, such as heading
+        metadata. The default does nothing.
+
+        Args:
+            chunks: The chunks that were reported.
+        """
+
+    def build_pipeline(self) -> RetrievalPipeline:
+        """Wire up embeddings, vector store and evaluator.
+
+        Returns:
+            A pipeline bound to this strategy's collection. Constructing it
+            connects to Qdrant, so this fails when no server is running.
+        """
+        embeddings = OllamaEmbeddingProvider()
+        collection = self.settings.collection or QdrantStore.collection_name(self.name)
+        return RetrievalPipeline(
+            embeddings=embeddings,
+            store=QdrantStore(
+                embeddings.embeddings(),
+                collection,
+                reset=self.settings.reset,
+            ),
+            evaluator=self.evaluator,
+        )
+
+    def index_and_score(self, chunks: list[Document]) -> None:
+        """Index the chunks and report retrieval scores.
+
+        Skips indexing in ``retrieve`` mode, which assumes the collection is
+        already populated.
+
+        Args:
+            chunks: Chunks to index.
+        """
+        pipeline = self.build_pipeline()
+        if self.settings.mode != "retrieve":
+            print(f"\nindexing {len(chunks)} chunks into '{pipeline.store.collection}' ...")
+            pipeline.index(chunks)
+
+        metrics = pipeline.score(kinds=self.settings.kinds, k=self.settings.k)
+        if metrics is None:
+            print("no evaluation cases for the selected kinds; skipping scoring")
+            return
+        self.reporter.print_metrics(self.name, len(chunks), metrics, self.settings.k)
+
+    def run(self) -> None:
+        """Run the full flow: chunk, report, then index and score if asked.
+
+        Override this only when the flow itself differs; most strategies need
+        just ``split``.
+        """
+        chunks = self.chunk()
+        self.reporter.print_chunks(self.title, chunks, show=self.settings.show)
+        self.describe(chunks)
+        if self.settings.mode != "chunk":
+            self.index_and_score(chunks)

@@ -1,0 +1,25 @@
+[project]
+name = "strategy-08-late-chunking"
+version = "0.1.0"
+description = "Late chunking: embed the whole document, then pool token embeddings per chunk"
+requires-python = ">=3.11"
+dependencies = [
+    "chunking-core",
+    "langchain-text-splitters>=1.2.0",
+    "numpy>=1.26",
+    "torch>=2.2",
+    "transformers>=4.40",
+]
+
+[project.scripts]
+strategy-08-late-chunking = "strategy_08_late_chunking.strategy:LateChunkingStrategy.main"
+
+[tool.uv.sources]
+chunking-core = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.8,<1.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "strategy_08_late_chunking"

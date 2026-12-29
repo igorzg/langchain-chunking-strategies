@@ -1,0 +1,54 @@
+name: chunking-strategies
+
+# Components needed for the end-to-end (index / retrieve) modes.
+# The chunking-only modes of every example need nothing from here.
+#
+#   docker compose up -d                 # start Qdrant + Ollama
+#   docker compose --profile setup run --rm ollama-pull   # fetch the embedding model
+#   docker compose down                  # stop, keep data
+#   docker compose down -v               # stop and wipe data
+
+services:
+  qdrant:
+    # Pinned to the 1.15 line because langchain-qdrant 1.2.0 caps qdrant-client below 1.16.
+    image: qdrant/qdrant:v1.15.5
+    container_name: chunking-qdrant
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:0.40.26
+    container_name: chunking-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 10s
+      retries: 36
+      start_period: 15s
+    restart: unless-stopped
+
+  # One-shot: pulls the embedding model into the ollama volume.
+  # Run with:  docker compose --profile setup run --rm ollama-pull
+  ollama-pull:
+    image: ollama/ollama:0.40.26
+    container_name: chunking-ollama-pull
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["ollama pull nomic-embed-text"]
+    profiles: ["setup"]
+    restart: "no"
+
+volumes:
+  qdrant_data:
+  ollama_data:

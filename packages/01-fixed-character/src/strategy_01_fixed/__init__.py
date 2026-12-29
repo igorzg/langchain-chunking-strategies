@@ -1,0 +1,1 @@
+"""Fixed character splitting example."""

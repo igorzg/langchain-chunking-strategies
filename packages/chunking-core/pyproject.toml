@@ -1,0 +1,24 @@
+[project]
+name = "chunking-core"
+version = "0.1.0"
+description = "Shared corpus, embeddings, Qdrant wiring, evaluation and reporting for the chunking examples"
+requires-python = ">=3.11"
+dependencies = [
+    "langchain-core>=1.9.8",
+    "langchain-text-splitters>=1.2.0",
+    "langchain-ollama>=1.2.0",
+    "langchain-qdrant>=1.2.0",
+    # Constrained by langchain-qdrant, which caps qdrant-client below 1.16.
+    "qdrant-client>=1.15.1,<1.16.0",
+    "tiktoken>=0.14.0",
+]
+
+[project.scripts]
+chunking-sweep = "chunking_core.sweep:SweepCli.main"
+
+[build-system]
+requires = ["uv_build>=0.8,<1.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "chunking_core"

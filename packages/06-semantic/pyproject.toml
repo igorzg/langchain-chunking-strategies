@@ -1,0 +1,22 @@
+[project]
+name = "strategy-06-semantic"
+version = "0.1.0"
+description = "Semantic chunking with embeddings instead of character counts"
+requires-python = ">=3.11"
+dependencies = [
+    "chunking-core",
+    "langchain-experimental>=0.4.2",
+]
+
+[project.scripts]
+strategy-06-semantic = "strategy_06_semantic.strategy:SemanticStrategy.main"
+
+[tool.uv.sources]
+chunking-core = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.8,<1.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "strategy_06_semantic"

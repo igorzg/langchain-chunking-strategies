@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Environments
+.venv/
+.env
+
+# Tooling
+.pytest_cache/
+.ruff_cache/
+uv.lock.bak
+
+# Editors
+.idea/workspace.xml
+.idea/tasks.xml
+.DS_Store
+
+# Local data produced by runs
+qdrant_storage/
+.test-output/
+*.log

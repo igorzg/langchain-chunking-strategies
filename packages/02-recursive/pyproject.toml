@@ -1,0 +1,22 @@
+[project]
+name = "strategy-02-recursive"
+version = "0.1.0"
+description = "Recursive character splitting, the recommended default"
+requires-python = ">=3.11"
+dependencies = [
+    "chunking-core",
+    "langchain-text-splitters>=1.2.0",
+]
+
+[project.scripts]
+strategy-02-recursive = "strategy_02_recursive.strategy:RecursiveStrategy.main"
+
+[tool.uv.sources]
+chunking-core = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.8,<1.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "strategy_02_recursive"
