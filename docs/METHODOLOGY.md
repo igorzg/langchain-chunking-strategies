@@ -108,7 +108,7 @@ Pearson 0.56 on the reported run).
 Bootstrap 95% confidence intervals over the per-query values (default 2000
 resamples, seed 42). Pairwise comparisons are paired by question and reported
 with a CI of the mean difference; a difference is marked when the CI excludes
-zero. With 11–20 questions the intervals are wide by design: treat a
+zero. With 21 questions the intervals are wide by design: treat a
 non-significant difference as "cannot tell", not "equal".
 
 ## Human labels
