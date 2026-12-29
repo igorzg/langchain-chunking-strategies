@@ -1,6 +1,17 @@
-# LangChain chunking strategies — runnable monorepo
+# LangChain chunking strategies — Benchmark
 
-- [`SAMPLE DATASET RESULTS`](docs/RESULTS.md).
+## Contents
+
+- [Guide](#guide)
+- [Dataset Results](docs/RESULTS.md)
+- [Documentation](#documentation)
+- [Quick start](#quick-start)
+- [Running an example](#running-an-example)
+- [Datasets](#datasets)
+- [Benchmark](#benchmark)
+- [RAG evaluation](#rag-evaluation)
+- [Other commands](#other-commands)
+- [Tests](#tests)
 
 ## Guide
 
@@ -13,6 +24,10 @@ Every chunking strategy from *LangChain Chunking Strategies: A Practical Guide*,
 separate package in a [uv](https://docs.astral.sh/uv/) workspace, plus an end-to-end
 retrieval pipeline backed by **Qdrant** and **Ollama** so the strategies can be compared
 on real numbers instead of opinions.
+
+You can use this repository to **benchmark your own chunking strategy**: plug your
+splitter into the same pipeline, dataset config and metrics, and compare it against the
+eight built-in strategies and your own saved runs.
 
 Two modes per example:
 
@@ -35,17 +50,6 @@ Two modes per example:
 - [`docs/FINDINGS.md`](docs/FINDINGS.md) — audit findings with evidence and status
 
 Every class and method carries a pydoc docstring (`uv run python -m pydoc chunking_core.strategy`).
-
-## Contents
-
-- [Documentation](#documentation)
-- [Quick start](#quick-start)
-- [Running an example](#running-an-example)
-- [Datasets](#datasets)
-- [Benchmark](#benchmark)
-- [RAG evaluation](#rag-evaluation)
-- [Other commands](#other-commands)
-- [Tests](#tests)
 
 ## Quick start
 
