@@ -253,12 +253,22 @@ their caveats are stated above instead of hidden.
 
 ## Unit tests
 
-The metric math and the bootstrap helpers are covered by offline unit tests with
-hand-computed expected values — no Ollama, Qdrant or network needed:
+The whole core library, all eight strategy classes, the benchmark configuration and the
+evaluation dataset are covered by offline unit tests — no Ollama, Qdrant or network needed
+(fakes stand in for the services):
 
 ```bash
 uv run pytest
+# or
+make test-unit
 ```
+
+Coverage: `config` (parser → Settings), `corpus` (loading, kind filtering, JSON),
+`tokenize` (fallback path), `report` (stats, printing), `pipeline` (index and score
+wiring), `strategy` (defaults, CLI, run flow, benchmark retriever), `sweep`, `embeddings`,
+`vectorstore` naming, `evaluate` (metric math), `bootstrap` (intervals and paired
+comparisons), plus the eight strategies' contracts and dataset integrity checks (every
+evidence passage must exist in its corpus document). 124 tests, ~1.7s.
 
 ## Measured on this corpus
 
